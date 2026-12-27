@@ -20,6 +20,8 @@ const EXPRESSIONS = [
   { id: 'tongue', name: '调皮', mouth: 'tongue', brow: 'up', blush: 1 },
   { id: 'pout', name: '嘟嘴', mouth: 'pout', brow: 'worry', blush: 1 },
 ];
+/* the face to draw: a passing mood { mouth, brow, blush } (customers reacting in the shop) or the chosen expression */
+const faceOf = st => st.feel || EXPRESSIONS.find(e => e.id === st.expr) || EXPRESSIONS[0];
 const EYE_C = { L: [152.5, 224], R: [247.5, 224] };
 const INK = '#2c1418';
 
@@ -93,7 +95,7 @@ function starD(x, y, r, inner = .45, n = 5) {
 
 /* brows are soft fur spots (like the reference), tilted by expression */
 function drawBrows(st, F) {
-  const ex = EXPRESSIONS.find(e => e.id === st.expr) || EXPRESSIONS[0];
+  const ex = faceOf(st);
   const lumGap = Math.abs(toHsl(F.sub)[2] - toHsl(F.main)[2]);
   const c = lumGap > .08 ? F.sub : shadeOf(F.main, .16);
   let tilt = 12, dy = 0;
@@ -119,7 +121,7 @@ function noseInfo(st) {
 }
 function drawMouth(st, F) {
   const sp = SPECIES[st.species];
-  const ex = EXPRESSIONS.find(e => e.id === st.expr) || EXPRESSIONS[0];
+  const ex = faceOf(st);
   const N = noseInfo(st), my = N.my;
   const lc = INK;
   let s = '';
@@ -156,7 +158,7 @@ function drawNose(st, F) {
   return path(N.d, { fill: c, stroke: INK, 'stroke-width': 1.6, 'stroke-linejoin': 'round' }) + ell(N.hx, N.hy + .6, 2.6, 1.3, { fill: '#fff', opacity: .55 });
 }
 function drawBlush(ctx, st) {
-  const ex = EXPRESSIONS.find(e => e.id === st.expr) || EXPRESSIONS[0];
+  const ex = faceOf(st);
   if (!ex.blush) return '';
   const gid = ctx.def('blush', `<radialGradient id="__ID__"><stop offset="0" stop-color="#ff6f9a" stop-opacity=".5"/><stop offset="1" stop-color="#ff6f9a" stop-opacity="0"/></radialGradient>`);
   let s = ell(146, 256, 15, 8, { fill: `url(#${gid})` }) + ell(254, 256, 15, 8, { fill: `url(#${gid})` });

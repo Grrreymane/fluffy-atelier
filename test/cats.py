@@ -5,7 +5,7 @@ with sync_playwright() as p:
     pg = b.new_page(viewport={'width': 1280, 'height': 1000})
     errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
-    pg.goto('file://' + __import__('os').path.abspath(__file__ + '/../../dist/game.html'))
+    pg.goto('file://' + __import__('os').path.abspath(__file__ + '/../../dist/game.html') + '?mode=free')
     pg.wait_for_timeout(600)
     for g, cats in groups.items():
         pg.click(f'[data-g={g}]'); pg.wait_for_timeout(150)

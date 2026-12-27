@@ -6,7 +6,7 @@ with sync_playwright() as p:
     errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' and 'ERR_TUNNEL' not in m.text else None)
-    pg.goto('file://' + __import__('os').path.abspath(__file__ + '/../../dist/game.html'))
+    pg.goto('file://' + __import__('os').path.abspath(__file__ + '/../../dist/game.html') + '?mode=free')
     pg.wait_for_timeout(500)
     nan = []
     count = 0

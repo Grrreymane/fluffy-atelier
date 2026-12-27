@@ -41,6 +41,8 @@ const ICO = {
   sticker: sv('<path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.5 6.8 19.2l1-5.9L3.5 9.2l5.9-.8z"/>'),
   scene: sv('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="8.5" r="1.6" fill="currentColor"/>'),
   close: sv('<path d="M6 6l12 12M18 6L6 18"/>'),
+  frames: sv('<rect x="4" y="3" width="16" height="18" rx="1.6"/><path d="M7 6h10v9H7z"/><path d="M8.5 13l2.5-2.5 1.8 1.6 1.7-1.8 2.3 2.7"/><path d="M10 18h4"/>'),
+  shop: sv('<path d="M4 10v10h16V10"/><path d="M3 4h18l1 5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0z"/><path d="M10 20v-5h4v5"/>'),
   download: sv('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
   star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.3l-5.9 3.2 1.2-6.5L2.5 9.4l6.6-.9z" fill="currentColor"/></svg>',
 };
@@ -234,6 +236,13 @@ const SFX = {
   shutter: () => { noise(0, .08, .25); tone(2400, .02, .04, 'square', .05); noise(.1, .05, .12); },
   fanfare: () => [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * .11, i === 5 ? .5 : .14, 'triangle', .12)),
   ding: () => { tone(1318, 0, .35, 'sine', .12); tone(1976, .02, .3, 'sine', .05); },
+  /* the shop: the bell on the door, and what a customer sounds like */
+  bell: () => { tone(1976, 0, .5, 'sine', .1); tone(2637, .09, .6, 'sine', .08); tone(1976, .2, .5, 'sine', .05); },
+  happy: () => [784, 988, 1175].forEach((f, i) => tone(f, i * .07, .16, 'triangle', .09)),
+  love: () => [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, i * .06, .2, 'triangle', .09)),
+  sad: () => { tone(392, 0, .2, 'sine', .11, -60); tone(311, .16, .32, 'sine', .11, -70); },
+  huh: () => { tone(520, 0, .1, 'square', .04, 260); tone(990, .12, .14, 'square', .04); },
+  hmm: () => { tone(494, 0, .16, 'triangle', .08, 40); tone(466, .2, .26, 'triangle', .07, 60); },
 };
 function play(n) { if (UI.sound) try { SFX[n](); } catch (e) { /* audio blocked */ } }
 /* background music (music.js): browsers only allow sound after a tap, so it starts on the first one */
@@ -755,6 +764,7 @@ function downloadPhoto() {
 }
 
 /* ---------- events ---------- */
+let muteAll = () => {};
 function bind() {
   $('#btnUndo').innerHTML = ICO.undo;
   $('#btnRandom').innerHTML = ICO.dice;
@@ -768,6 +778,9 @@ function bind() {
   const setMusic = () => { $('#btnMusic').innerHTML = UI.music ? ICO.musicOn : ICO.musicOff; $('#btnMusic').setAttribute('aria-pressed', UI.music); };
   setMusic();
   $('#btnMusic').onclick = () => { UI.music = !UI.music; setMusic(); save(); music(UI.music); };
+  /* the shop has one button for both: it follows the music */
+  muteAll = () => { UI.music = UI.sound = !UI.music; setMusic(); setSound(); save(); music(UI.music); SHOP_UI.note(); play('ding'); };
+  $('#btnShop').onclick = () => { play('tap'); SHOP_UI.show(); };
   // only once audio has been unlocked: a context made here, with no gesture, would start suspended
   document.addEventListener('visibilitychange', () => { if (UI.music && BGM.context) music(!document.hidden); });
   $('#btnPhoto').onclick = openPhoto;
@@ -841,6 +854,11 @@ function localizeAll() {
   for (const k in CAT) trField(CAT[k], 'name');
   trDeep(PRESETS, ['name', 'sub']);
   trDeep(THEMES, ['name', 'desc']);
+  trDeep(GUESTS, ['hello', 'tip']);
+  for (const g of GUESTS) {
+    trDeep([...Object.values(g.say), ...Object.values(g.off || {})], ['t', 'then']);
+    trDeep(g.wants, ['text', 'yes', 'no']); trField(g.extra, 'text'); trField(g.look, 'name');
+  }
   trValues(TAG_NAME);
   trValues(DEFAULT_NAMES);
   const zh = I18N_PACK.zh, keyOf = {};
@@ -857,12 +875,16 @@ trPage();
 bind();
 renderGroups();
 refresh({});
-loadPlatformText(() => { localizeAll(); trPage(); renderGroups(); setChallengeUI(); refresh({}); });
+loadPlatformText(() => { localizeAll(); trPage(); renderGroups(); setChallengeUI(); refresh({}); SHOP_UI.relabel(); });
+/* the game opens in the shop; ?mode=free goes straight to free dressing (tests, the trailer) */
+const FREE_FIRST = /[?&]mode=free\b/.test(location.search);
+SHOP_UI.init({ play, buzz, toast, confetti, icon: n => ICO[n], muted: () => !UI.music, mute: () => muteAll(), free: () => SHOP_UI.hide() });
+if (FREE_FIRST) SHOP_UI.hide(); else SHOP_UI.show();
 /*TRAILER_HOOK*/
 (() => {
   const c = $('#curtain');
   const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduce) { c.classList.add('gone'); return; }
+  if (reduce || !FREE_FIRST) { c.classList.add('gone'); return; }
   setTimeout(() => { c.classList.add('open'); sparkleAt([200, 300], 12); }, 350);
   setTimeout(() => c.classList.add('gone'), 1700);
 })();

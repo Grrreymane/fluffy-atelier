@@ -12,7 +12,37 @@
 /*__CSS__*/
 </style>
 </head>
-<body>
+<body data-mode="shop">
+<!-- the shop: customers, see shop.js -->
+<div class="shop closed" id="shop">
+  <main class="sh-stage" id="shStage">
+    <div class="sh-set" id="shSet"></div>
+    <div class="at sh-shade" aria-hidden="true"></div>
+    <div class="at sh-cup" id="shCup"></div>
+    <div class="at sh-guest" id="shGuest"><div class="sh-body" id="shBody"></div><div class="sh-marks" id="shMarks"></div></div>
+    <div class="sh-grade" aria-hidden="true"></div>
+    <div class="sh-dim" id="shDim" aria-hidden="true"></div>
+    <div class="sh-day" id="shDay"></div>
+    <div class="sh-btns">
+      <button class="sh-round" id="shWallBtn" title="照片墙" aria-label="照片墙"></button>
+      <button class="sh-round" id="shFree" title="自由搭配" aria-label="自由搭配"></button>
+      <button class="sh-round" id="shNote" title="声音" aria-label="声音开关"></button>
+    </div>
+    <div class="sh-say" id="shSay" role="status" aria-live="polite" hidden><b id="shName"></b><p id="shLine"></p><span class="sr" id="shMood"></span></div>
+    <div class="sh-slip" id="shSlip"><ol></ol></div>
+    <div class="sh-tip gone" id="shTip"></div>
+    <button class="sh-cta sh-mirror" id="shMirror" hidden>照镜子</button>
+    <div class="sh-sign" id="shSign"></div>
+  </main>
+  <section class="sh-rack" id="shRack">
+    <div class="sh-scroll" id="shScroll"><div class="sh-inner" id="shInner"></div></div>
+    <div class="sh-doors" aria-hidden="true"><i></i><i></i></div>
+    <div class="sh-sheet" id="shSheet"></div>
+  </section>
+  <div class="sh-night" id="shNight" hidden></div>
+</div>
+
+<!-- free dressing: everything in the wardrobe, no customer -->
 <div class="app" id="app">
   <header class="bar">
     <div class="brand">
@@ -35,6 +65,7 @@
     <div class="char-wrap" id="charWrap"></div>
     <div class="fx" id="fx" aria-hidden="true"></div>
     <div class="curtain" id="curtain" aria-hidden="true"><i class="cl"></i><i class="cr"></i><b class="valance"></b></div>
+    <button class="to-shop" id="btnShop"><span data-ico="shop"></span>回店里</button>
     <div class="stage-ui">
       <button class="corner" id="btnPresets"><span class="c-ico" data-ico="sparkle"></span><span class="c-lb">穿搭灵感</span></button>
       <button class="corner hot" id="btnChallenge"><span class="c-ico" data-ico="trophy"></span><span class="c-lb" id="chLabel">主题挑战</span></button>

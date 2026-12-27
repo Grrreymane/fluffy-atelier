@@ -302,7 +302,9 @@ function drawToonLongTail(ctx, st, F, A) {
   const sp = SPECIES[st.species], pal = st.fur;
   const tiger = sp.tail === 'tiger';
   const w = tiger ? 11.5 : 10;
-  const spn = sampleBezier({ x: 2, y: 4 }, { x: -78, y: 44 }, { x: -132, y: -12 }, { x: -112, y: -104 }, 40);
+  // st.tailUp: held straight up with the tip hooked over, the way a pleased cat carries it
+  const spn = st.tailUp ? sampleBezier({ x: 2, y: 4 }, { x: -92, y: 40 }, { x: -92, y: -70 }, { x: -76, y: -158 }, 40)
+    : sampleBezier({ x: 2, y: 4 }, { x: -78, y: 44 }, { x: -132, y: -12 }, { x: -112, y: -104 }, 40);
   const wf = t => t < .1 ? lerp(w * .8, w, t / .1) : t > .86 ? w * Math.sqrt(Math.max(0, 1 - Math.pow((t - .86) / .14, 2))) * .9 + w * .1 : w;
   const d = tube(spn, wf, 'round', 'round');
   const sid = ctx.shape(d);

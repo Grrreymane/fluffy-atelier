@@ -99,6 +99,19 @@ function drawTail(ctx, st, F, K) {
       break;
     }
     case 'deer':
+      // st.tailUp: the alarm flag, flipped up beside the arm so the white underside shows
+      if (st.tailUp) {
+        s += flat(smooth([[4, 12], [-16, 19], [-44, 14], [-71, -4], [-92, -32], [-103, -66], [-99, -86, 1], [-88, -74], [-82, -84, 1], [-73, -64], [-64, -70, 1], [-54, -46], [-38, -26], [-16, -14], [2, -10]]), F.sub, lineOf(F.sub), 2.6)
+          + path(smooth([[4, 10], [-16, 17], [-44, 12], [-70, -5], [-90, -33], [-101, -66], [-99, -80, 1], [-92, -56], [-79, -30], [-58, -10], [-34, 2], [-10, 5], [4, 3]]), { fill: F.main })
+          + ln('M-82,-70Q-78,-52 -68,-38M-66,-56Q-60,-42 -50,-30', lineOf(F.sub), 1.5, { opacity: .5 });
+        break;
+      }
+      // st.tailOut: let down past the hand, where a happy flick can be seen
+      if (st.tailOut) {
+        s += flat(smooth([[4, -8], [-18, 0], [-44, 14], [-66, 36], [-78, 60, 1], [-66, 56], [-60, 66, 1], [-50, 52], [-42, 56, 1], [-34, 38], [-16, 24], [2, 10]]), F.sub, lineOf(F.sub), 2.6)
+          + path(smooth([[4, -7], [-18, 1], [-44, 15], [-64, 37], [-72, 52, 1], [-54, 42], [-32, 24], [-12, 12], [2, 4]]), { fill: F.main });
+        break;
+      }
       s += flat(smooth([[0, -8], [-14, -10], [-24, 2], [-20, 16, 1], [-8, 8], [2, 6]]), F.main, lc, 2.6) + path(smooth([[-6, 0], [-18, 4], [-18, 12, 1], [-8, 6]]), { fill: F.sub });
       break;
     case 'bear': s += circ(-8, 0, 12, { fill: st.fur.panda ? F.acc : F.main, stroke: lc, 'stroke-width': 2.6 }); break;

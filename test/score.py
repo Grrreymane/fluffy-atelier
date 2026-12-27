@@ -5,7 +5,7 @@ cases = [(0, 0, 'Ivy theme + Ivy preset'), (1, 1, 'Workwear theme + workwear pre
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     pg = b.new_page(viewport={'width': 1280, 'height': 900})
-    pg.goto('file://' + __import__('os').path.abspath(__file__ + '/../../dist/game.html'))
+    pg.goto('file://' + __import__('os').path.abspath(__file__ + '/../../dist/game.html') + '?mode=free')
     pg.wait_for_timeout(1800)
     for theme, preset, label in cases:
         pg.evaluate(f"Math.random = () => {theme}/12 + 0.001")

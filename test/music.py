@@ -9,7 +9,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox', '--autoplay-policy=no-user-gesture-required'])
     pg = b.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
-    pg.goto('file://' + os.path.join(ROOT, 'dist/game.html')); pg.wait_for_timeout(800)
+    pg.goto('file://' + os.path.join(ROOT, 'dist/game.html') + '?mode=free'); pg.wait_for_timeout(800)
     data = pg.evaluate(f"""async () => {{
       const off = new OfflineAudioContext(2, {SR * SEC}, {SR});
       const buf = await BGM.renderTo(off, {SEC - 1});

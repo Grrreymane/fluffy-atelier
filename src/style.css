@@ -9,6 +9,7 @@
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
+body[data-mode=shop] .app{display:none}
 body{background:#2b1a3a;color:var(--ink);font-family:var(--ui);-webkit-tap-highlight-color:transparent;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 button:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--butter);outline-offset:2px}
@@ -263,5 +264,5 @@ html:not([lang|=zh]) .tag .nm{font-size:11px;line-height:1.1;white-space:normal;
   :root{--drawer-h:clamp(270px,48dvh,360px)}
 }
 @media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation:none!important;transition:none!important}
+  .app *,.app *::before,.app *::after,.modal,.modal *,.toast{animation:none!important;transition:none!important}
 }

@@ -31,6 +31,7 @@ function hatPart(ctx, d, col, o = {}) {
 }
 /* soft shadow the hat casts on the face, just under its front edge (edge points left -> right), kept inside the head */
 function browShadow(ctx, H, edge, depth = 7, op = .13) {
+  if (ctx.ghost) return '';   // no forehead under it
   const lo = edge.slice().reverse().map(([x, y]) => [x + 2, y + depth]);
   const d = smooth([[...edge[0], 1], ...edge.slice(1, -1), [...edge[edge.length - 1], 1], [...lo[0], 1], ...lo.slice(1, -1), [...lo[lo.length - 1], 1]]);
   return path(d, shadowFill(op, { 'clip-path': ctx.clip(H.headD) }));

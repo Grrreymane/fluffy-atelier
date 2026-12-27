@@ -2,7 +2,7 @@ from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     pg = b.new_page(viewport={'width': 390, 'height': 844})
-    pg.goto('file://' + __import__('os').path.abspath(__file__ + '/../../dist/game.html'))
+    pg.goto('file://' + __import__('os').path.abspath(__file__ + '/../../dist/game.html') + '?mode=free')
     pg.wait_for_timeout(600)
     r = pg.evaluate("""async () => {
       const out = {};

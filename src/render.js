@@ -22,6 +22,7 @@ function itemOf(slot, w) {
 
 function renderCharacter(st, opts = {}) {
   const ctx = makeCtx(opts.id || 'm');
+  const ghost = ctx.ghost = !!opts.ghost;   // only the clothes, no animal in them (for hanging them up, see wares.js)
   const K = buildGeom(st);
   const F = furColors(st);
   const L = {};
@@ -31,8 +32,8 @@ function renderCharacter(st, opts = {}) {
   const dress = I.dress;
   const top = I.top && (!dress || dress.def.overTop) ? I.top : null;
   const bottom = I.bottom && !dress ? I.bottom : null;
-  const effTop = top || (!dress ? itemOf('base', { id: 'basetank' }) : null);
-  const effBottom = bottom || (!dress ? itemOf('base', { id: 'baseshorts' }) : null);
+  const effTop = top || (!dress && !ghost ? itemOf('base', { id: 'basetank' }) : null);
+  const effBottom = bottom || (!dress && !ghost ? itemOf('base', { id: 'baseshorts' }) : null);
   const env = { ctx, K, F, st, coverArms: !!(I.outer && I.outer.def.coversArms) };
   const sleeveList = [effTop, dress, I.outer].filter(it => it && it.def.sleeve);
   env.sleeveSets = new Map([K.armL, K.armR].map(arm => [arm, visibleSleeves(arm, K, sleeveList)]));
@@ -51,7 +52,7 @@ function renderCharacter(st, opts = {}) {
     let r = it.def.draw(env, it) || '';
     PAINT_MASK = null;
     if (typeof r === 'string') r = { [defLayer]: r };
-    if (it.def.slot === 'neck') for (const k of ['main', defLayer]) if (r[k]) r[k] = castShadow(ctx, r[k], ctx.clip(chest)) + r[k];
+    if (it.def.slot === 'neck' && !ghost) for (const k of ['main', defLayer]) if (r[k]) r[k] = castShadow(ctx, r[k], ctx.clip(chest)) + r[k];
     for (const k in r) add(k === 'main' ? defLayer : k, r[k]);
   };
   /* where a garment's cast shadow may fall: only on fabric known to be under it, never on the background.
@@ -59,8 +60,7 @@ function renderCharacter(st, opts = {}) {
      a jacket also shades the shirt in its opening, and neckwear the shirt it lies on. */
   const hips = `M${CX - K.hi - 2},440H${CX + K.hi + 2}V500H${CX - K.hi - 2}Z`;
   const chest = S(topRight(K, { neck: 'crew', ease: 4, hem: 470 }));
-  env.castOnHips = ctx.clip(hips);
-  env.castOnTop = ctx.clipAll([chest, hips]);
+  if (!ghost) { env.castOnHips = ctx.clip(hips); env.castOnTop = ctx.clipAll([chest, hips]); }
   const tucked = effTop && effBottom && !effBottom.def.noTuck && (effTop.tuck || effBottom.def.forceTuck);
   K.tucked = !!tucked;
   if (effBottom) put(effBottom, tucked ? 'over1' : 'under');
@@ -77,15 +77,15 @@ function renderCharacter(st, opts = {}) {
   put(I.face, 'faceDeco');
 
   // body
-  add('tail', drawTail(ctx, st, F, K));
+  if (!ghost) add('tail', drawTail(ctx, st, F, K));
   const barePaws = !I.shoes;
-  add('legs', drawLegs(ctx, st, F, K, barePaws) + (barePaws ? '' : drawFeet(ctx, K, F.foot)));
+  if (!ghost) add('legs', drawLegs(ctx, st, F, K, barePaws) + (barePaws ? '' : drawFeet(ctx, K, F.foot)));
   // where a bare arm meets the body the two share one outline: hide the torso outline over the shoulder caps
   const zx = K.sh - 16, box = 'x="-60" y="-60" width="520" height="840"';
   const zone = ctx.def(`azone-${zx}`, `<clipPath id="__ID__" clipPathUnits="userSpaceOnUse"><path d="M-60,-60H${CX - zx}V351H-60ZM${CX + zx},-60H460V351H${CX + zx}Z"/></clipPath>`);
   const caps = [K.armL, K.armR].map(a => `<path d="${armShape(a, K).d}" fill="#000"/>`).join('');
   const tmask = ctx.def('tmask-' + ctx.next('t'), `<mask id="__ID__" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="#fff"/><g clip-path="url(#${zone})">${caps}</g></mask>`);
-  add('torso', drawTorso(ctx, st, F, K, `url(#${tmask})`));
+  if (!ghost) add('torso', drawTorso(ctx, st, F, K, `url(#${tmask})`));
   // arms
   const sleeves = [];
   for (const it of [effTop, dress, I.outer]) if (it && it.def.sleeve) sleeves.push(it);
@@ -93,11 +93,13 @@ function renderCharacter(st, opts = {}) {
   if (heldIt && heldIt.def.grip === 'front') add('armsFront', drawHeld(env, heldIt, K.armR));
   for (const arm of [K.armL, K.armR]) drawArm(env, arm, sleeves, heldIt, add);
   // head
-  add('ears', drawEars(ctx, st, F));
-  add('head', drawHead(ctx, st, F));
-  add('face', drawEyes(ctx, st, F) + drawNose(st, F) + drawMouth(st, F) + drawBlush(ctx, st));
-  add('brows', drawBrows(st, F));
-  drawHair(env, add);
+  if (!ghost) {
+    add('ears', drawEars(ctx, st, F));
+    add('head', drawHead(ctx, st, F));
+    add('face', drawEyes(ctx, st, F) + drawNose(st, F) + drawMouth(st, F) + drawBlush(ctx, st));
+    add('brows', drawBrows(st, F));
+    drawHair(env, add);
+  }
 
   // assemble
   const only = opts.only ? new Set(opts.only) : null;
@@ -302,10 +304,11 @@ function drawArm(env, arm, sleeves, heldIt, add) {
   const pawDeco = A.creases ? ln(A.creases, pawInk, 2)
     : A.pads ? path(A.pads.palm, { fill: F.pad }) + A.pads.toes.map(p => circ(p.x, p.y, A.pads.r, { fill: F.pad })).join('') : '';
   fur += pawDeco;
+  if (ctx.ghost) fur = '';
   let sl = '';
   const vis = (env.sleeveSets.get(arm) || []).filter(Boolean);
   for (const v of vis) sl += sleevePaint(ctx, v.G.d, null, v.it, v.P, arm, K, v.G);
-  if (vis.length) {
+  if (vis.length && fur) {
     const hem = Math.max(...vis.map(v => v.P.len)) - 4;
     if (hem < arm.len - 8) fur = g(fur, { 'clip-path': ctx.clipAll([armTube(arm, K, hem, arm.len, t => A.wf(t) + 14, 'flat', 'round').d, A.pawClip]) });
     else fur = g(fur, { 'clip-path': ctx.clip(A.pawClip) });
@@ -316,6 +319,7 @@ function drawArm(env, arm, sleeves, heldIt, add) {
     ctx.def(k, `<mask id="__ID__" maskUnits="userSpaceOnUse" x="-300" y="-300" width="1000" height="1400"><rect x="-300" y="-300" width="1000" height="1400" fill="#fff"/>${vis.map(v => `<path d="${v.G.d}" fill="#000" stroke="#000" stroke-width="2.6"/>`).join('')}</mask>`);
     pawOver = g(pawOver, { mask: ctx.url(k) });
   }
+  if (ctx.ghost) pawOver = '';
   const watch = st.wear && st.wear.acc && st.wear.acc.id === 'watch' && arm.side < 0 ? drawWatch(env, arm) : '';
   let back = fur + sl;
   if (!front) {

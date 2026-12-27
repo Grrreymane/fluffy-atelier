@@ -24,7 +24,7 @@ with sync_playwright() as p:
         pg = ctx.new_page()
         errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
-        pg.goto('file://' + __import__('os').path.abspath(__file__ + '/../../dist/game.html'))
+        pg.goto('file://' + __import__('os').path.abspath(__file__ + '/../../dist/game.html') + '?mode=free')
         pg.evaluate(f"localStorage.setItem('{STORE}', {json.dumps(json.dumps(save))})")
         pg.reload(); pg.wait_for_timeout(900)
         st = pg.evaluate("JSON.parse(localStorage.getItem('%s') || 'null')" % STORE)
