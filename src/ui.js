@@ -42,6 +42,7 @@ const ICO = {
   scene: sv('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="8.5" r="1.6" fill="currentColor"/>'),
   close: sv('<path d="M6 6l12 12M18 6L6 18"/>'),
   frames: sv('<rect x="4" y="3" width="16" height="18" rx="1.6"/><path d="M7 6h10v9H7z"/><path d="M8.5 13l2.5-2.5 1.8 1.6 1.7-1.8 2.3 2.7"/><path d="M10 18h4"/>'),
+  globe: sv('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 2.6 4.4 5.6 4.4 9s-1.4 6.4-4.4 9c-3-2.6-4.4-5.6-4.4-9S9 5.6 12 3z"/>'),
   shop: sv('<path d="M4 10v10h16V10"/><path d="M3 4h18l1 5a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-5 0z"/><path d="M10 20v-5h4v5"/>'),
   download: sv('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
   star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.3l-5.9 3.2 1.2-6.5L2.5 9.4l6.6-.9z" fill="currentColor"/></svg>',
@@ -877,6 +878,24 @@ renderGroups();
 refresh({});
 loadPlatformText(() => { localizeAll(); trPage(); renderGroups(); setChallengeUI(); refresh({}); SHOP_UI.relabel(); });
 /* the game opens in the shop; ?mode=free goes straight to free dressing (tests, the trailer) */
+/* ---------- language: a globe in the shop and in free dressing, both open the same short list ---------- */
+const langList = (() => {
+  const box = $('#shLangs'), btns = [...document.querySelectorAll('[data-langs]')]; let from = null;
+  box.innerHTML = LANGS.map((l, i) => `<button data-lang="${l}" lang="${l}" aria-pressed="${l === LANG}">${LANG_NAMES[i]}</button>`).join('');
+  const close = back => { if (!from) return; from.setAttribute('aria-expanded', 'false'); if (back) from.focus({ preventScroll: true }); from = null; box.hidden = true; };
+  const open = b => {
+    const r = b.getBoundingClientRect(); from = b; b.setAttribute('aria-expanded', 'true');
+    box.style.top = Math.round(r.bottom + 9) + 'px'; box.style.right = Math.round(Math.max(8, document.documentElement.clientWidth - r.right - 44)) + 'px'; box.hidden = false;
+    box.querySelector('[aria-pressed=true]').focus({ preventScroll: true });
+  };
+  for (const b of btns) { b.innerHTML = ICO.globe; b.addEventListener('click', () => { play('tap'); if (from) close(true); else open(b); }); }
+  box.addEventListener('click', e => { const b = e.target.closest('[data-lang]'); if (!b) return; play('tap'); if (b.dataset.lang === LANG) close(true); else pickLang(b.dataset.lang); });
+  document.addEventListener('pointerdown', e => { if (from && !box.contains(e.target) && !from.contains(e.target)) close(); }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(true); });
+  addEventListener('resize', () => close());
+  return { close };
+})();
+
 const FREE_FIRST = /[?&]mode=free\b/.test(location.search);
 SHOP_UI.init({ play, buzz, toast, confetti, icon: n => ICO[n], muted: () => !UI.music, mute: () => muteAll(), free: () => SHOP_UI.hide() });
 if (FREE_FIRST) SHOP_UI.hide(); else SHOP_UI.show();

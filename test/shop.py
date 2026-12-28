@@ -134,6 +134,17 @@ with sync_playwright() as p:
         if name == 'odd photos': pg.click('#shWallBtn'); pg.click('[data-shot=ahui]'); ok(pg.locator('#shNight [data-shot]').count() == 1, 'only the photo that makes sense is kept')
         pg.context.close()
 
+    # ---------- choosing a language ----------
+    ctx = b.new_context(viewport={'width': 390, 'height': 844}, has_touch=True); pg = ctx.new_page(); pg.route('http*://**', lambda r: r.abort()); pg.on('pageerror', lambda e: errs.append(str(e)))
+    lang = lambda: pg.evaluate('LANG'); start = lambda: pg.inner_text('.sh-sign .sh-cta'); pg.goto(URL); ok(lang() == 'zh' and start() == '开门', 'Chinese to begin with')
+    pg.click('#shLang'); ok(pg.locator('#shLangs [data-lang]').count() == 5 and pg.locator('#shLangs [aria-pressed=true]').inner_text() == '中文', 'five languages, the current one marked')
+    pg.mouse.click(20, 500); ok(not pg.is_visible('#shLangs'), 'a tap elsewhere closes the list')
+    with pg.expect_navigation(): pg.click('#shLang'); pg.click('[data-lang=en]')
+    pg.wait_for_selector('.sh-sign .sh-cta'); ok(lang() == 'en' and start() == 'Open up', 'English after picking it'); pg.reload(); ok(lang() == 'en', 'and it stays'); pg.goto(URL + '?mode=free'); ok(lang() == 'en', 'in free dressing too')
+    pg.goto(URL + '?lang=ja'); ok(lang() == 'ja', 'a link that names a language wins')
+    with pg.expect_navigation(): pg.click('#shLang'); pg.click('[data-lang=ko]')
+    pg.wait_for_selector('.sh-sign .sh-cta'); ok(lang() == 'ko', 'but the player has the last word on that same link'); pg.goto(URL); ok(lang() == 'ko', 'and everywhere else'); pg.evaluate("localStorage.setItem('fluffy-atelier-lang', '{')"); pg.reload(); ok(lang() == 'zh', 'a damaged choice is ignored'); ctx.close()
+
     # ---------- random taps ----------
     rnd = random.Random(seed)
     if '--quick' in sys.argv: SIZES = []
