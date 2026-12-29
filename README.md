@@ -28,10 +28,25 @@ node build.js        # src/ → dist/core.js、dist/game.html、dist/绒绒时�
 | `src/guests.js` | 客人：开场白、衣杆和架子上摆什么、对每件衣服的反应、心愿、后来怎么样了。加客人只改这里，改完跑 `node test/guests.js` |
 | `src/shop.js` | 一次接客的流程、衣杆排版、照片墙、存档（`fluffy-atelier-v1-shop`，和自由搭配的存档分开） |
 | `src/shop.css` | 界面，以及每类动物的身体语言动画 |
-| `src/shop_scene.js` | 店面，白天和打烊后两套灯光 |
+| `src/shop_scene.js` | 店面，白天和打烊后两套灯光；衣柜的木纹（`woodTile`） |
 | `src/wares.js` | 把单品画成挂着的 / 摆着的货：就是角色身上那件，只是不画动物。尺寸量好存在 `src/ware_boxes.js`，改过衣服要重跑 `python3 tools/ware_boxes.py` |
 
 身体语言按真实动物来：狼摇尾巴是高兴，夹尾巴是紧张；猫和虎竖起尾巴是喜欢，甩尾巴是不耐烦，虎高兴时鼻子里会喷气；兔子折一只耳朵是拿不定主意，跺脚是不行；鹿翘起尾巴露出白色是受惊；熊看耳朵。系统开了「减少动态效果」时只停装饰，耳朵和尾巴照常动，因为那是玩法。
+
+## 背景
+
+13 个背景和店面用同一套画具（`src/scene_kit.js`）：砖、木板、石板路、云、枞树、羽状叶、花、灯光。
+
+| 文件 | 背景 |
+| --- | --- |
+| `src/scenes_park.js` | 樱花公园、常春藤校园、夏日海滩、魔法森林、冬日雪景 |
+| `src/scenes_night.js` | 星空之夜、霓虹都市、新春庙会 |
+| `src/scenes_home.js` | 温馨卧室、复古工坊、时装T台 |
+| `src/scenes_dream.js` | 梦幻粉、糖果乐园 |
+
+- 分三层景深：远处淡、不描线；中间描线、画细节；近处只在画面边缘放一两样。人物站在正中，所以中间要安静、要亮。
+- 每个背景交出两份：`done(静止的, 会动的)`。静止的只画一次，存在画布上（`src/pics.js`）；落花、萤火虫、雪、霓虹闪烁在上面单独一层。
+- 加背景：写一个 `sceneDef(id, 名字, 标签, P => …)`，把 id 加进 `scenes.js` 的 `SCENE_ORDER`，补译文，跑 `python3 test/shadow_iso.py`。
 
 ## 字体
 
@@ -50,7 +65,7 @@ FONT=LXGWWenKai-Medium.ttf node <仓库>/tools/font.mjs
 - 改了中文就跑 `node tools/i18n.cjs check`：新句子会列成缺翻译，补进 `i18n/en.json` 等文件（键是原文的短哈希，所有语言键名一致）。
 - 译文打包进游戏；作者在 AIWANNA 上改过的译文会在线覆盖（拉 `/i18n/<slug>/<lang>.json`，失败就用自带的）。
 
-角色全部由纯 JS 生成 SVG，没有图片素材。`src/` 里按部位分文件：身体和姿势（body.js）、各物种的头（toon.js、species.js）、五官（face.js）、画笔（ink.js：线条的粗细、贴边的亮边）、背景音乐（music.js）、头发（hair.js，发片数据在 hair_data.js，由 `python3 tools/hair/locks.py` 写出）、衣服鞋帽（wear_*.js）、场景（scenes.js）、店面（见上面「店里」）、自由搭配的界面（ui.js、style.css、template.html）。
+角色全部由纯 JS 生成 SVG，没有图片素材。`src/` 里按部位分文件：身体和姿势（body.js）、各物种的头（toon.js、species.js）、五官（face.js）、画笔（ink.js：线条的粗细、贴边的亮边）、背景音乐（music.js）、头发（hair.js，发片数据在 hair_data.js，由 `python3 tools/hair/locks.py` 写出）、衣服鞋帽（wear_*.js）、背景和店面（见上面）、自由搭配的界面（ui.js、style.css、template.html）。
 
 ## 画法约定
 
@@ -71,7 +86,7 @@ FONT=LXGWWenKai-Medium.ttf node <仓库>/tools/font.mjs
 | `node test/guests.js` | 每位客人都读得懂、哄得好：每件衣服都有反应，每个心愿都有线索，一杯茶之内有十几种以上搭法能全部满足 |
 | `python3 test/shop.py` | 从第一位客人玩到最后一位：反应、心愿、犹豫、茶喝完、脱衣服、打烊、照片墙、中途刷新、坏存档、切到自由搭配再回来，最后随机乱点（加 `--quick` 跳过乱点） |
 | `python3 test/shop_layout.py` | 五种语言 × 11 种屏幕 × 6 位客人：气泡不挡耳朵、便签不挡脸和茶杯、货架上的名字不打架 |
-| `python3 test/shadow_iso.py` | 正片叠底阴影没有和底色隔开（角色、挂着的衣服、店面、六位客人） |
+| `python3 test/shadow_iso.py` | 正片叠底阴影没有和底色隔开（角色、挂着的衣服、店面、13 个背景、六位客人） |
 | `node test/shapes.js` | 裙子收腰整齐、连身裙腰上没有台阶、亮片不掉出裙摆、握东西的手轮廓不断 |
 | `python3 test/held.py` | 手里拿的东西在每种体型上都露出一半以上，认得出是什么 |
 | `node test/front_arms.js` | 捧手 / 捧花时手肘离开身体、两只手碰到一起 |

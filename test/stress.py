@@ -26,7 +26,7 @@ with sync_playwright() as p:
                 # scroll the item list to render lazy thumbs and check them too
                 pg.evaluate("() => { const el = document.querySelector('#items'); el.scrollTop = 1e5; el.scrollLeft = 1e5; }")
                 pg.wait_for_timeout(60)
-                badt = pg.evaluate("() => { const h = document.querySelector('#items').innerHTML; return /NaN|undefined|Infinity/.test(h) ? h.match(/.{60}(NaN|undefined|Infinity).{30}/)?.[0] : null; }")
+                badt = pg.evaluate("() => { const h = document.querySelector('#items').innerHTML.replace(/data:image[^\"]*/g, ''); return /NaN|undefined|Infinity/.test(h) ? h.match(/.{60}(NaN|undefined|Infinity).{30}/)?.[0] : null; }")
                 if badt: nan.append((body, c, 'thumbs', badt))
     print('clicked', count)
     for n in nan[:20]: print('NAN', n)

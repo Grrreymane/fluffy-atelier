@@ -7,7 +7,13 @@ function makeCtx(id) {
     def(key, markup) { if (!defs.has(key)) defs.set(key, markup.replace(/__ID__/g, `${id}-${key}`)); return `${id}-${key}`; },
     url(key) { return `url(#${id}-${key})`; },
     next(p = 'u') { return `${id}-${p}${++uid}`; },
-    defsMarkup() { return [...defs.values()].join(''); },
+    /* all definitions, or only those the drawing `s` makes use of */
+    defsMarkup(s) {
+      if (s === undefined) return [...defs.values()].join('');
+      const by = new Map([...defs].map(([k, m]) => [k.startsWith(id + '-') ? k : `${id}-${k}`, m])), out = new Map();
+      const look = q => { for (const [, r] of q.matchAll(/#([\w-]+)["')]/g)) if (by.has(r) && !out.has(r)) { out.set(r, by.get(r)); look(by.get(r)); } };
+      look(s); return [...out.values()].join('');
+    },
     /* register a path in defs and return its id, so it can be reused by <use>: the same path is kept once */
     shape(d) { let k = shapes.get(d); if (!k) { k = ctx.next('s'); shapes.set(d, k); defs.set(k, `<path id="${k}" d="${d}"/>`); } return k; },
     clip(d) { return ctx.clipUse(ctx.shape(d)); },

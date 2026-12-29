@@ -27,7 +27,7 @@ with sync_playwright() as p:
         pg.on('console', lambda m: errs.append('console: ' + m.text) if m.type == 'error' and 'ERR_FAILED' not in m.text else None)
         pg.goto(URL + '?lang=zh' + q)
         if save is not None or free is not None:
-            pg.evaluate('([k, a, f, c]) => { if (a !== null) localStorage.setItem(k, a); if (c !== null) localStorage.setItem(f, c); }',
+            pg.evaluate('([k, a, f, c]) => { if (a !== null) localStorage.setItem(k, a); if (c !== null) localStorage.setItem(f, c); Storage.prototype.setItem = () => {}; }',   # (the page being left must not save over it)
                         [KEY, save if isinstance(save, str) or save is None else json.dumps(save), FREE, None if free is None else json.dumps(free)]); pg.reload()
         return pg
     st = lambda pg: pg.evaluate("(() => { const s = SHOP_UI.state; return { phase: s.phase, busy: s.busy, guest: s.guest, wear: s.S && s.S.wear, day: s.P.day, i: s.P.i, shots: s.P.shots, tried: s.tried, found: s.found }; })()")

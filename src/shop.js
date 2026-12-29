@@ -59,20 +59,15 @@ const SHOP_UI = (() => {
   }
   /* the interior never changes during a visit: it is drawn once into a bitmap the size of the stage */
   let setKey = '';
+  /* the wood of the wardrobe, once */
+  function panel() { for (const k of ['back', 'grain', 'lie', 'crest']) $('#shop').style.setProperty('--w-' + k, `url("${svgURL(woodTile(k))}")`); }
   function paintSet() {
     if (!geo) return;
     const { w, h, k, x0, y0 } = geo, dpr = Math.min(window.devicePixelRatio || 1, 2.5), key = [w, h, dpr].join();
     if (key === setKey) return; setKey = key;
     const box = [-x0 / k, -y0 / k, w / k, h / k].map(r1).join(' ');
-    const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(shopScene('shp', SHOP_DAY, { viewBox: box, wh: [Math.round(w * dpr), Math.round(h * dpr)] }));
-    const im = new Image(); im.alt = '';
-    im.onload = () => {
-      if (key !== setKey) return;
-      let el = im;
-      try { const c = document.createElement('canvas'); c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); el = c; } catch (e) { /* the picture itself will do */ }
-      $('#shSet').replaceChildren(el);
-    };
-    im.src = url;
+    const W = Math.round(w * dpr), H = Math.round(h * dpr);
+    paintOnce(shopScene('shp', SHOP_DAY, { viewBox: box, wh: [W, H] }), W, H, el => { if (key === setKey) $('#shSet').replaceChildren(el); });
   }
   const at = ([x, y]) => { const q = geo.gs; return [450 + (x - 200) * q, 698 - 712 * q + y * q]; };            // character units -> room units
   const px = p => { const [x, y] = at(p); return [geo.x0 + x * geo.k, geo.y0 + y * geo.k]; };                     // -> stage pixels
@@ -332,19 +327,18 @@ const SHOP_UI = (() => {
   }
 
   /* ---------- photos ---------- */
-  let bgURL = '', paused = false;
+  let paused = false;
   function photo(g, q) {
     const p = SPECIES[g.species].pals[g.pal];
-    bgURL = bgURL || 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(shopScene('phs', SHOP_DAY, { viewBox: '250 96 400 430', par: 'xMidYMid slice', wh: [400, 430] }));
     const st = { species: g.species, fur: copy(p), body: g.body, pose: q.pose, expr: 'grin', eyes: { style: g.eyes, color: p.eye }, hair: { id: 'none', color: p.hair }, backHair: { id: 'none' }, wear: copy(q.wear) };
-    return `<span class="pv"><img alt="" src="${bgURL}">${renderCharacter(st, { id: 'ph' + (seq++), noAnim: true, viewBox: '30 -4 340 430' })}</span><b>${esc(nameOf(g))}</b><span class="hs">${q.hearts.map(heart).join('')}</span>${q.look ? `<em><small>${L('成套')}</small>${esc(g.look.name)}</em>` : ''}`;
+    return `<span class="pv">${pic('shop', (w, h) => shopScene('phs', SHOP_DAY, { viewBox: '250 96 400 430', par: 'xMidYMid slice', wh: [w, h] }), 400, 430)}${renderCharacter(st, { id: 'ph' + (seq++), noAnim: true, viewBox: '30 -4 340 430' })}</span><b>${esc(nameOf(g))}</b><span class="hs">${q.hearts.map(heart).join('')}</span>${q.look ? `<em><small>${L('成套')}</small>${esc(g.look.name)}</em>` : ''}`;
   }
   /* closing time, and the wall of photos: the room after dark */
   function night(html, cls) {
     paused = cls === 'wall' && (paused || phase === 'try' && !busy);
     stopAll(); phase = 'night'; busy = true;
     const el = $('#shNight');
-    el.innerHTML = `<img class="dark" alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(shopScene('ngt', SHOP_NIGHT, { wh: [900, 780] }))}">${html}`;
+    el.innerHTML = `<img class="dark" alt="" src="${svgURL(shopScene('ngt', SHOP_NIGHT, { wh: [900, 780] }))}">${html}`;
     el.className = 'sh-night ' + cls; el.hidden = false; el.scrollTop = 0;
   }
   const strung = (ids, pick) => `<div class="string">${ids.map(id => { const q = P.shots[id]; return q ? `<${pick ? `button data-shot="${id}" aria-label="${esc(nameOf(guest(id)))}"` : 'div'} class="photo in">${photo(guest(id), q)}</${pick ? 'button' : 'div'}>` : '<i class="peg"></i>'; }).join('')}</div>`;
@@ -407,7 +401,7 @@ const SHOP_UI = (() => {
   function resized() { if ($('#shop').hidden) return; layout(); clearTimeout(sizeT); sizeT = setTimeout(() => { layout(); paintSet(); if (G && ['try', 'enter'].includes(phase)) buildRack(); }, 160); }
 
   function init(a) {
-    api = a; P = load();
+    api = a; P = load(); panel();
     $('#shop').addEventListener('click', click);
     $('#shFree').innerHTML = api.icon('jacket'); $('#shWallBtn').innerHTML = api.icon('frames'); note();
     $('#shScroll').addEventListener('wheel', e => { const el = e.currentTarget; if (el.scrollWidth > el.clientWidth && !e.deltaX && e.deltaY) { el.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });

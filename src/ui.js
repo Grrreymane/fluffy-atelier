@@ -251,11 +251,27 @@ function music(on) { try { if (on) BGM.start(ac()); else BGM.stop(); } catch (e)
 function buzz() { if (navigator.vibrate) try { navigator.vibrate(8); } catch (e) { /* ignore */ } }
 
 /* ---------- stage ---------- */
-let lastBg = '', charSeq = 0;
+let charSeq = 0, scene = { id: '', k: 0, want: '' };
+/* the background: a painting on a canvas, cut to the stage by CSS (object-fit), and over it a drawing of what moves.
+   It is painted again only for another scene, or when the stage has grown so much that it would look soft */
+function paintScene() {
+  const el = $('#sceneWrap'), id = S.bg, k = Math.min(5, Math.max(el.clientWidth / 400, el.clientHeight / 500) * Math.min(devicePixelRatio || 1, 2.5)); if (!k) return;
+  const w = Math.round(400 * k), h = Math.round(500 * k), want = id + w;
+  if (scene.id === id && scene.k > k / 1.12) { scene.want = ''; return; }
+  if (scene.want === want) return; scene.want = want;
+  paintOnce(renderScene(id, 'stg', { part: 'still', noAnim: true, wh: [w, h] }), w, h, pic => {
+    if (scene.want !== want) return;
+    if (scene.id === id) el.firstElementChild.replaceWith(pic); else { el.innerHTML = renderScene(id, 'stl', { part: 'live' }); el.prepend(pic); }
+    scene = { id, k, want: '' };
+  });
+}
+/* the stage changes size: the drawer opens, the phone turns, the shop is left */
+let sceneT = 0;
+function watchStage() { const f = () => { clearTimeout(sceneT); sceneT = setTimeout(paintScene, scene.id === S.bg ? 160 : 0); }; if ('ResizeObserver' in window) new ResizeObserver(f).observe($('#sceneWrap')); else addEventListener('resize', f); }
 const FX_AT = { hat: [200, 90], glasses: [200, 214], face: [200, 236], hair: [200, 130], backHair: [200, 300], species: [200, 170], fur: [200, 300], eyes: [200, 214], expr: [200, 250],
   neck: [200, 312], top: [200, 370], outer: [200, 380], acc: [200, 420], bottom: [200, 480], dress: [200, 470], socks: [200, 620], shoes: [200, 690], held: [280, 420], back: [200, 330], body: [200, 420], pose: [200, 380] };
 function renderStage(o = {}) {
-  if (S.bg !== lastBg) { $('#sceneWrap').innerHTML = renderScene(S.bg, 'stg'); lastBg = S.bg; }
+  paintScene();
   const cw = $('#charWrap');
   cw.innerHTML = renderCharacter(S, { id: 'm' + (++charSeq % 2) });
   if (o.fx) {
@@ -358,7 +374,7 @@ function tilesFor(cat) {
             svg: () => renderCharacter(thumbState(S, { hair: { id: noFront ? 'curtain' : S.hair.id, color: S.hair.color }, backHair: { id: h.id }, wear: { top: { id: 'tee', c1: '#f6efe3' } } }), { id: 't' + (++thumbN), viewBox: '20 20 360 500', noAnim: true, lite: true }) });
     }
     case 'pose': return POSES.map(p => ({ id: p.id, name: p.name, sel: S.pose === p.id, key: furKey + p.id + JSON.stringify(S.wear) + JSON.stringify(S.hair), svg: () => renderCharacter(Object.assign(clone(S), { pose: p.id }), { id: 't' + (++thumbN), viewBox: '20 0 360 720', noAnim: true, lite: true }) }));
-    case 'bg': return SCENES.map(sc => ({ id: sc.id, name: sc.name, sel: S.bg === sc.id, key: sc.id, svg: () => renderScene(sc.id, 'tb' + (++thumbN), { noAnim: true }) }));
+    case 'bg': return SCENES.map(sc => ({ id: sc.id, name: sc.name, sel: S.bg === sc.id, key: sc.id, svg: () => scenePic(sc.id) }));
   }
   return [];
 }
@@ -377,7 +393,7 @@ function renderItems() {
   const tiles = tilesFor(UI.cat);
   const sig = UI.cat + ':' + tiles.map(t => t.id).join(',');
   if (el.dataset.sig !== sig) {
-    el.dataset.sig = sig;
+    el.dataset.sig = sig; el.dataset.cat = UI.cat;
     el.innerHTML = tiles.map(t => `<button class="tag${t.none ? ' none' : ''}" role="option" data-id="${t.id}"><div class="th"></div><div class="nm">${esc(t.name)}</div></button>`).join('');
     el.scrollLeft = 0; el.scrollTop = 0;
   }
@@ -554,7 +570,7 @@ function openPresets() {
   }).join('');
   openModal(`<h2 class="m-title">${L('穿搭灵感')}</h2><p class="m-sub">${L('点一套直接换上，保留你现在的角色和毛色')}</p><div class="preset-grid">${cards}</div>`);
   // the pictures are drawn as their cards come into view, one per frame
-  const st0 = clone(S), draw = n => { const i = +n.dataset.preset, p = PRESETS[i], st = Object.assign(clone(st0), { wear: clone(p.wear), pose: p.pose }); n.firstElementChild.innerHTML = renderScene(p.bg, 'pp' + i, { noAnim: true }) + renderCharacter(st, { id: 'pc' + i, noAnim: true, lite: true }); };
+  const st0 = clone(S), draw = n => { const i = +n.dataset.preset, p = PRESETS[i], st = Object.assign(clone(st0), { wear: clone(p.wear), pose: p.pose }); n.firstElementChild.innerHTML = scenePic(p.bg) + renderCharacter(st, { id: 'pc' + i, noAnim: true, lite: true }); };
   const nodes = [...document.querySelectorAll('#modalCard .preset')], queue = []; let busy = false;
   const next = () => { const n = queue.shift(); if (!n || !n.isConnected) { busy = false; return; } draw(n); requestAnimationFrame(next); };
   const want = n => { queue.push(n); if (!busy) { busy = true; next(); } };
@@ -716,7 +732,7 @@ function composeSVG(W, H) {
   const bg = renderScene(S.bg, 'xp', { noAnim: true }).replace('<svg ', `<svg x="0" y="0" width="${W}" height="${H}" `);
   const ch = H * .94, cw = ch * 400 / 720;
   const chr = renderCharacter(S, { id: 'xp', noAnim: true }).replace('<svg ', `<svg x="${(W - cw) / 2}" y="${H - ch - H * .01}" width="${cw}" height="${ch}" `);
-  const shadow = `<ellipse cx="${W / 2}" cy="${H * .985}" rx="${W * .2}" ry="${H * .028}" fill="#2b143c" opacity=".22"/>`;
+  const shadow = `<defs><radialGradient id="xpsh"><stop offset="0" stop-color="#2b143c" stop-opacity=".42"/><stop offset=".6" stop-color="#2b143c" stop-opacity=".2"/><stop offset="1" stop-color="#2b143c" stop-opacity="0"/></radialGradient></defs><ellipse cx="${W / 2}" cy="${r1(H * .976)}" rx="${r1(W * .21)}" ry="${r1(H * .021)}" fill="url(#xpsh)"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${bg}${shadow}${chr}</svg>`;
 }
 function loadImg(src) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; }); }
@@ -726,7 +742,7 @@ async function makePhoto(name) {
   cv.width = PW + M * 2; cv.height = PH + M + CAP;
   const c = cv.getContext('2d');
   c.fillStyle = '#fffdf8'; c.fillRect(0, 0, cv.width, cv.height);
-  const img = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(composeSVG(PW, PH)));
+  const img = await loadImg(svgURL(composeSVG(PW, PH)));
   c.drawImage(img, M, M, PW, PH);
   c.strokeStyle = 'rgba(59,33,80,.12)'; c.lineWidth = 2; c.strokeRect(M, M, PW, PH);
   try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (e) { /* ignore */ }
@@ -879,6 +895,7 @@ function localizeAll() {
 localizeAll();
 trPage();
 bind();
+watchStage();
 renderGroups();
 refresh({});
 loadPlatformText(() => { localizeAll(); trPage(); renderGroups(); setChallengeUI(); refresh({}); SHOP_UI.relabel(); });
