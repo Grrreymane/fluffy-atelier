@@ -120,26 +120,26 @@ const PRESETS = [
   { name: '复古飞行员', sub: 'A-2 皮夹克', bg: 'city', pose: 'hips', wear: { top: { id: 'tee' }, bottom: { id: 'jeans' }, outer: { id: 'a2' }, shoes: { id: 'mocboot', c1: '#5a3a28', c2: '#3a2a22' }, glasses: { id: 'aviator' }, neck: { id: 'neckerchief', c1: '#f6f0e1', pat: 'none' } } },
   { name: '绅士下午茶', sub: '马甲 + 领结', bg: 'room', pose: 'wave', wear: { top: { id: 'ocbd', c1: '#ffffff' }, bottom: { id: 'trousers', c1: '#d9d4cc', pat: 'houndstooth', pc: '#2e2b36' }, outer: { id: 'waistcoat' }, neck: { id: 'bowtie' }, hat: { id: 'fedora' }, shoes: { id: 'brogue' }, held: { id: 'umbrella' }, glasses: { id: 'monocle' }, face: { id: 'mustache' } } },
   { name: '学院甜心', sub: '板球毛衣', bg: 'campus', pose: 'stand', wear: { top: { id: 'cricket' }, bottom: { id: 'pleated' }, socks: { id: 'knee' }, shoes: { id: 'loafer' }, hat: { id: 'beret', c1: '#23396b' }, held: { id: 'books' } } },
-  { name: '甜美洛丽塔', sub: '蝴蝶结满满', bg: 'candy', pose: 'hold', wear: { top: { id: 'blouse' }, dress: { id: 'lolita' }, socks: { id: 'thigh' }, shoes: { id: 'maryjane' }, hat: { id: 'bigbow' }, held: { id: 'bouquet' } } },
-  { name: '魔法少女', sub: '星光变身', bg: 'starry', pose: 'cheer', wear: { dress: { id: 'magical' }, shoes: { id: 'ballet' }, hat: { id: 'crown' }, back: { id: 'fairy' }, held: { id: 'wand' }, face: { id: 'glitter' } } },
+  { name: '甜美洛丽塔', sub: '全是蝴蝶结', bg: 'candy', pose: 'hold', wear: { top: { id: 'blouse' }, dress: { id: 'lolita' }, socks: { id: 'thigh' }, shoes: { id: 'maryjane' }, hat: { id: 'bigbow' }, held: { id: 'bouquet' } } },
+  { name: '魔法少女', sub: '变身专用', bg: 'starry', pose: 'cheer', wear: { dress: { id: 'magical' }, shoes: { id: 'ballet' }, hat: { id: 'crown' }, back: { id: 'fairy' }, held: { id: 'wand' }, face: { id: 'glitter' } } },
   { name: '街头潮人', sub: '卫衣 + 棒球服', bg: 'city', pose: 'stand', wear: { top: { id: 'hoodie' }, bottom: { id: 'cargo' }, outer: { id: 'varsity' }, socks: { id: 'tube' }, shoes: { id: 'canvas' }, hat: { id: 'cap' }, glasses: { id: 'sunnies' } } },
   { name: '海边度假', sub: '常春藤之夏', bg: 'beach', pose: 'stand', wear: { top: { id: 'polo', c1: '#ffffff', c2: '#23396b' }, bottom: { id: 'bermuda' }, shoes: { id: 'boat' }, hat: { id: 'boater' }, glasses: { id: 'sunnies' }, held: { id: 'icecream' } } },
   { name: '冬日暖暖', sub: '牛角扣大衣', bg: 'snow', pose: 'stand', wear: { top: { id: 'turtle', c1: '#f4eedf' }, bottom: { id: 'cord' }, outer: { id: 'duffle' }, neck: { id: 'scarf' }, hat: { id: 'beanie', c1: '#23396b' }, shoes: { id: 'chelsea' }, held: { id: 'coffee' } } },
   { name: '新春庙会', sub: '旗袍 + 灯笼', bg: 'newyear', pose: 'stand', wear: { dress: { id: 'qipao' }, outer: { id: 'tang', c1: '#f6efe2', c2: '#c8243c' }, shoes: { id: 'embroidered' }, hat: { id: 'hairpin' }, held: { id: 'lantern' } } },
 ];
 const THEMES = [
-  { name: '常春藤开学日', desc: '牛津纺、藏青西装、乐福鞋——拿出学院派的体面。', want: { preppy: 3, classic: 2, vintage: 1, office: 1 }, avoid: ['fantasy', 'party'], bgs: ['campus'] },
-  { name: '美式复古工装', desc: '丹宁、帆布、工装靴，要耐穿也要有型。', want: { workwear: 3, vintage: 2, casual: 1 }, avoid: ['elegant', 'fantasy', 'party'], bgs: ['workshop'] },
-  { name: '绅士下午茶', desc: '领结与软呢帽，优雅地举起茶杯。', want: { classic: 3, elegant: 2, vintage: 1, office: 1 }, avoid: ['sporty', 'street'], bgs: ['room', 'runway'] },
-  { name: '海边度假', desc: '阳光、海风、冰淇淋，清爽最重要。', want: { summer: 3, casual: 2, cute: 1 }, avoid: ['winter'], bgs: ['beach'] },
-  { name: '冬日约会', desc: '暖乎乎又不失可爱，雪地里也要好看。', want: { winter: 3, cute: 1, classic: 1, elegant: 1 }, avoid: ['summer'], bgs: ['snow'] },
-  { name: '魔法舞会', desc: '今晚的星光属于你，越华丽越好！', want: { fantasy: 3, party: 2, elegant: 2 }, avoid: ['workwear', 'sporty', 'office'], bgs: ['starry', 'dreamy'] },
-  { name: '街头潮人', desc: '帽子、卫衣、运动鞋，酷就完事了。', want: { street: 3, sporty: 2, cool: 2 }, avoid: ['elegant', 'sweet'], bgs: ['city'] },
-  { name: '森林野餐', desc: '和小动物们一起，自然又舒服。', want: { nature: 3, casual: 2, cute: 1 }, avoid: ['office', 'party'], bgs: ['forest', 'sakura'] },
-  { name: '甜心派对', desc: '粉嫩、蝴蝶结、甜品，可爱度拉满。', want: { sweet: 3, cute: 3, party: 1 }, avoid: ['workwear', 'cool'], bgs: ['candy', 'dreamy'] },
-  { name: '新春庙会', desc: '红红火火过新年，喜气洋洋！', want: { chinese: 4, party: 2, winter: 1 }, avoid: ['summer'], bgs: ['newyear'] },
-  { name: '时装周压轴', desc: '聚光灯下的最后一套，气场全开。', want: { elegant: 3, cool: 2, party: 1, classic: 1 }, avoid: ['casual', 'sporty'], bgs: ['runway'] },
-  { name: '复古飞行员', desc: '皮夹克、墨镜、工装靴，像从老电影里走出来。', want: { vintage: 3, cool: 2, workwear: 1 }, avoid: ['sweet', 'fantasy'], bgs: ['city', 'workshop'] },
+  { name: '常春藤开学日', desc: '牛津纺、藏青西装、乐福鞋。开学头一天都这么穿，第二天就穿拖鞋了。', want: { preppy: 3, classic: 2, vintage: 1, office: 1 }, avoid: ['fantasy', 'party'], bgs: ['campus'] },
+  { name: '美式复古工装', desc: '丹宁、帆布、工装靴。别怕脏，脏了更像。', want: { workwear: 3, vintage: 2, casual: 1 }, avoid: ['elegant', 'fantasy', 'party'], bgs: ['workshop'] },
+  { name: '绅士下午茶', desc: '领结、软呢帽都拿出来。小拇指翘不翘随你。', want: { classic: 3, elegant: 2, vintage: 1, office: 1 }, avoid: ['sporty', 'street'], bgs: ['room', 'runway'] },
+  { name: '海边度假', desc: '凉快最要紧。沙子肯定会进鞋里，认了吧。', want: { summer: 3, casual: 2, cute: 1 }, avoid: ['winter'], bgs: ['beach'] },
+  { name: '冬日约会', desc: '得暖和，还得好看，别裹得认不出是谁。', want: { winter: 3, cute: 1, classic: 1, elegant: 1 }, avoid: ['summer'], bgs: ['snow'] },
+  { name: '魔法舞会', desc: '亮的闪的都往身上招呼，今晚不嫌多。', want: { fantasy: 3, party: 2, elegant: 2 }, avoid: ['workwear', 'sporty', 'office'], bgs: ['starry', 'dreamy'] },
+  { name: '街头潮人', desc: '帽子、卫衣、运动鞋。大晚上戴墨镜也没人问你。', want: { street: 3, sporty: 2, cool: 2 }, avoid: ['elegant', 'sweet'], bgs: ['city'] },
+  { name: '森林野餐', desc: '穿舒服点，要坐草地的，还有蚂蚁。', want: { nature: 3, casual: 2, cute: 1 }, avoid: ['office', 'party'], bgs: ['forest', 'sakura'] },
+  { name: '甜心派对', desc: '粉的、蝴蝶结、蛋糕，齁甜也没关系。', want: { sweet: 3, cute: 3, party: 1 }, avoid: ['workwear', 'cool'], bgs: ['candy', 'dreamy'] },
+  { name: '新春庙会', desc: '红的先上，亲戚一会儿就到。', want: { chinese: 4, party: 2, winter: 1 }, avoid: ['summer'], bgs: ['newyear'] },
+  { name: '时装周压轴', desc: '最后一个出场，灯全打在你身上，走慢点，别同手同脚。', want: { elegant: 3, cool: 2, party: 1, classic: 1 }, avoid: ['casual', 'sporty'], bgs: ['runway'] },
+  { name: '复古飞行员', desc: '皮夹克、墨镜、工装靴。飞机就不用带了。', want: { vintage: 3, cool: 2, workwear: 1 }, avoid: ['sweet', 'fantasy'], bgs: ['city', 'workshop'] },
 ];
 const TAG_NAME = { preppy: '学院', classic: '经典', vintage: '复古', office: '通勤', workwear: '工装', casual: '休闲', elegant: '优雅', summer: '夏日', winter: '冬日', cute: '可爱', fantasy: '奇幻', party: '派对', street: '街头', sporty: '运动', cool: '酷', nature: '自然', sweet: '甜美', chinese: '中国风', autumn: '秋日' };
 
@@ -243,6 +243,12 @@ const SFX = {
   love: () => [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, i * .06, .2, 'triangle', .09)),
   sad: () => { tone(392, 0, .2, 'sine', .11, -60); tone(311, .16, .32, 'sine', .11, -70); },
   huh: () => { tone(520, 0, .1, 'square', .04, 260); tone(990, .12, .14, 'square', .04); },
+  /* the van, a crate put down, paper, the tape recorder's keys, the bell on the cat teaser */
+  truck: () => { for (let i = 0; i < 12; i++) { tone(62 + (i % 2) * 9, i * .09, .08, 'sawtooth', .05 * (1 - i / 16)); noise(i * .09, .04, .025 * (1 - i / 16)); } tone(466, 1.15, .12, 'square', .035); tone(466, 1.34, .2, 'square', .035); },
+  thud: () => { tone(130, 0, .16, 'sine', .3, -60); noise(0, .07, .16); tone(420, .02, .05, 'triangle', .05); },
+  paper: () => { for (let i = 0; i < 5; i++) noise(i * .05 + Math.random() * .02, .05, .07 + Math.random() * .07); },
+  tape: () => { noise(0, .03, .22); tone(180, 0, .05, 'square', .05); noise(.16, .03, .2); tone(140, .16, .05, 'square', .05); },
+  jingle: () => [2637, 3136, 2794, 3136].forEach((f, i) => tone(f, i * .07, .16, 'sine', .05)),
   hmm: () => { tone(494, 0, .16, 'triangle', .08, 40); tone(466, .2, .26, 'triangle', .07, 60); },
 };
 function play(n) { if (UI.sound) try { SFX[n](); } catch (e) { /* audio blocked */ } }
@@ -670,14 +676,14 @@ function submitChallenge() {
   const t = UI.challenge; if (!t) return;
   const r = evaluate(t);
   const scores = JUDGES.map(j => clamp(Math.round((j.score(r) * 10 + (Math.random() - .5) * .6) * 10) / 10, 2, 10));
-  const grade = r.total >= 90 ? 'S · ' + L('时尚教主') : r.total >= 80 ? 'A · ' + L('潮流达人') : r.total >= 65 ? 'B · ' + L('搭配新星') : r.total >= 50 ? 'C · ' + L('继续加油') : 'D · ' + L('再试一次');
+  const grade = r.total >= 90 ? 'S · ' + L('挑不出毛病') : r.total >= 80 ? 'A · ' + L('很像样') : r.total >= 65 ? 'B · ' + L('还不错') : r.total >= 50 ? 'C · ' + L('差点意思') : 'D · ' + L('再来一回');
   const stars = r.total >= 90 ? 5 : r.total >= 80 ? 4 : r.total >= 65 ? 3 : r.total >= 50 ? 2 : 1;
-  const c1 = scores[0] >= 7 ? (r.good.length ? L('「{0}」完美切题！', r.good[0].def.name) : L('主题抓得很准！')) : (r.good.length ? L('「{0}」不错，其他单品再贴题一点。', r.good[0].def.name) : L('主题感还可以再强一点。'));
-  const c1b = r.bad.length ? L('「{0}」有点跑题。', r.bad[0].def.name) : '';
-  const c2 = !r.hasOutfit ? L('整套衣服还没穿齐哦。') : !S.wear.shoes ? L('鞋子别忘了！') : r.harm > .85 ? L('配色很和谐，针脚都对齐了。') : L('颜色有点多，试试统一色调？');
-  const c3 = scores[2] >= 7 ? L('镜头感十足，可以直接上杂志！') : r.flair > .6 ? L('配饰很出彩，可惜和主题不太搭。') : r.accN === 0 ? L('空空的，加点配饰吧～') : L('再加一两件配饰会更出彩。');
+  const c1 = scores[0] >= 7 ? (r.good.length ? L('「{0}」选对了，我没话说。', r.good[0].def.name) : L('没跑题，难得。')) : (r.good.length ? L('「{0}」对，别的你是顺手抓的吧？', r.good[0].def.name) : L('题目你看了吗？再看一眼。'));
+  const c1b = r.bad.length ? L('「{0}」怎么混进来的？', r.bad[0].def.name) : '';
+  const c2 = !r.hasOutfit ? L('还没穿齐呢，你不冷啊？') : !S.wear.shoes ? L('鞋呢？光脚来的？') : r.harm > .85 ? L('颜色挺顺，线头我也没找着。') : L('颜色打起来了，拿掉两样。');
+  const c3 = scores[2] >= 7 ? L('行，今天让你站中间。') : r.flair > .6 ? L('东西没少戴，跟题目没关系啊。') : r.accN === 0 ? L('就这么光着脖子出来了？') : L('再加一两样，别舍不得。');
   const tips = [];
-  if (r.sceneOk < 1) tips.push(L('换成「{0}」背景会更有氛围。', SCENES.find(x => x.id === t.bgs[0]).name));
+  if (r.sceneOk < 1) tips.push(L('背景换成「{0}」试试。', SCENES.find(x => x.id === t.bgs[0]).name));
   const sug = [];
   for (const slot of ['dress', 'top', 'bottom', 'outer', 'shoes', 'hat', 'neck', 'held']) {
     const best = ITEMS[slot].map(it => ({ it, s: it.tags.reduce((a, tg) => a + (t.want[tg] || 0), 0) - (it.tags.some(tg => t.avoid.includes(tg)) ? 9 : 0) })).sort((a, b) => b.s - a.s)[0];
@@ -876,11 +882,14 @@ function localizeAll() {
   for (const k in CAT) trField(CAT[k], 'name');
   trDeep(PRESETS, ['name', 'sub']);
   trDeep(THEMES, ['name', 'desc']);
-  trDeep(GUESTS, ['hello', 'tip']);
+  trDeep(GUESTS, ['hello', 'tip', 'about', 'cup', 'glad', 'thanks', 'peek', 'drop', 'keep']);
   for (const g of GUESTS) {
-    trDeep([...Object.values(g.say), ...Object.values(g.off || {})], ['t', 'then']);
+    trDeep([...Object.values(g.say), ...Object.values(g.off || {})], ['t', 'then']); if (g.back) trValues(g.back);
     trDeep(g.wants, ['text', 'yes', 'no']); trField(g.extra, 'text'); trField(g.look, 'name');
   }
+  trDeep([COURIER.hello, COURIER.bye], ['t']); trDeep(CRATES, ['name', 'by']);
+  for (const c of CRATES) { for (const id in c.say) trDeep(Object.values(c.say[id]), ['t', 'then']); trDeep(Object.values(c.looks), ['name']); }
+  trDeep(GIFTS, ['name', 'letter', 'does']); trDeep(BOOK, ['name']); for (const q of BOOK) trDeep(q.notes, ['t']); trDeep(KIDS, ['t', 'n']); trDeep(SONGS, ['name']);
   trValues(TAG_NAME);
   trValues(DEFAULT_NAMES);
   const zh = I18N_PACK.zh, keyOf = {};
@@ -919,7 +928,7 @@ const langList = (() => {
 })();
 
 const FREE_FIRST = /[?&]mode=free\b/.test(location.search);
-SHOP_UI.init({ play, buzz, toast, confetti, icon: n => ICO[n], muted: () => !UI.music, mute: () => muteAll(), free: () => SHOP_UI.hide() });
+SHOP_UI.init({ play, buzz, toast, confetti, icon: n => ICO[n], muted: () => !UI.music, mute: () => muteAll(), song: n => BGM.track(n), free: () => SHOP_UI.hide() });
 if (FREE_FIRST) SHOP_UI.hide(); else SHOP_UI.show();
 /*TRAILER_HOOK*/
 (() => {

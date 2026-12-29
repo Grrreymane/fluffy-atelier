@@ -8,7 +8,7 @@ const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '..'), O
 const rd = f => fs.readFileSync(path.join(ROOT, f), 'utf8'), HAN = /\p{sc=Han}/u;
 const strip = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
 const lines = [];
-for (const m of strip(rd('src/guests.js')).matchAll(/\b\w+: *'((?:[^'\\]|\\.)*)'/g)) if (HAN.test(m[1])) lines.push(m[1]);
+for (const f of ['guests', 'crates', 'gifts']) for (const m of strip(rd(`src/${f}.js`)).matchAll(/\b\w+: *'((?:[^'\\]|\\.)*)'/g)) if (HAN.test(m[1])) lines.push(m[1]);
 for (const m of strip(rd('src/shop.js')).matchAll(/\bL\('((?:[^'\\]|\\.)*)'/g)) lines.push(m[1]);
 lines.push(rd('src/species.js').match(/DEFAULT_NAMES = \{[^}]*\}/)[0]);
 const latin = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .,;:!?\'"()/&%+-–—…‘’“”·«»¡¿ÁÉÍÓÚÜÑáéíóúüñ';

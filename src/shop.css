@@ -5,6 +5,8 @@
   --talk:"LXGW WenKai","Kaiti SC","KaiTi",serif;
   position:fixed;inset:0;z-index:40;display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;background:#3a2418;color:var(--s-ink)}
 html[lang=ja] .shop{--talk:"Klee One","Hiragino Maru Gothic ProN","BIZ UDPGothic","Yu Gothic",sans-serif}
+/* Japanese has no spaces: where the browser knows how, lines break between phrases */
+html[lang=ja] :is(.sh-say p,.sh-tip,.sh-sheet li span,.about li span,.note p,.does,.book p){word-break:auto-phrase}
 html[lang=ko] .shop{--talk:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;word-break:keep-all}
 .shop[hidden],.shop [hidden]{display:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -15,13 +17,14 @@ html[lang=ko] .shop{--talk:"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",
 .sh-stage .at{position:absolute;left:calc(var(--x0,0px) + var(--x)*var(--k,1)*1px);top:calc(var(--y0,0px) + var(--y)*var(--k,1)*1px)}
 .sh-guest{--x:calc(450 - 200*var(--gs,.7));--y:calc(698 - 712*var(--gs,.7));width:calc(400*var(--gs,.7)*var(--k,1)*1px);height:calc(720*var(--gs,.7)*var(--k,1)*1px);transform-origin:50% 98%}
 .sh-body,.sh-marks{position:absolute;inset:0;transform-origin:50% 98%}
-.sh-marks{pointer-events:none}
+.sh-guest{pointer-events:none}.sh-body [data-l]{pointer-events:auto}   /* only the animal itself takes a tap, not the air around it: there are presents behind */
 .sh-body svg,.sh-marks svg{width:100%;height:100%;display:block;overflow:visible}
 .sh-shade{--x:462;--y:700;width:calc(230*var(--k,1)*1px);height:calc(40*var(--k,1)*1px);margin:calc(-18*var(--k,1)*1px) 0 0 calc(-92*var(--k,1)*1px);border-radius:50%;background:radial-gradient(closest-side,rgba(74,32,40,.5),rgba(74,32,40,.34) 60%,rgba(74,32,40,0))}
 .closed .sh-shade,.closed .sh-slip,.closed .sh-marks{display:none}
 /* the light of the day falls on the room and the customer alike */
 .sh-grade{position:absolute;inset:0;pointer-events:none;mix-blend-mode:soft-light;background:linear-gradient(118deg,rgba(255,222,150,.55),rgba(255,240,210,.12) 42%,rgba(94,60,120,.42))}
 [data-time=noon] .sh-grade{background:linear-gradient(118deg,rgba(255,244,214,.5),rgba(255,250,236,.1) 46%,rgba(80,84,130,.3))}
+[data-time=night] .sh-grade{background:radial-gradient(70% 60% at 44% 62%,rgba(255,222,150,.5),rgba(255,206,150,.1) 55%,rgba(50,44,110,.6))}
 [data-time=pm] .sh-grade{background:linear-gradient(118deg,rgba(255,176,92,.85),rgba(255,206,150,.3) 44%,rgba(84,46,120,.6))}
 .sh-dim{position:absolute;inset:0;background:radial-gradient(60% 52% at 50% 60%,rgba(40,18,30,0) 40%,rgba(40,18,30,.62));opacity:0;transition:opacity .5s;pointer-events:none}
 .sh-dim.on{opacity:1}
@@ -197,10 +200,11 @@ html[lang=ja] .plank strong{font-size:21px;line-height:1.35}
 @keyframes rise{from{transform:translateY(60%)}}
 .sh-sheet h2{margin:0 0 2px;font-family:var(--talk);font-weight:400;font-size:15px;color:#8a6a58}
 .sh-sheet ul,.about ul{list-style:none;margin:0;padding:0;flex:1;font-family:var(--talk);font-size:15.5px;line-height:1.32}
-.sh-sheet ul{padding-right:132px}
+/* the lines run beside the photo, and below it they have the whole width */
+.sh-sheet ul::before{content:"";float:right;width:132px;height:108px}
 html:not([lang|=zh]) .sh-sheet ul{font-size:14px;line-height:1.25}
 .sh-sheet li,.about li{display:flex;gap:8px;align-items:flex-start;padding:4px 0}
-.sh-sheet li{opacity:0}
+.sh-sheet li{opacity:0}.sh-sheet li span,.about li span{min-width:0;overflow-wrap:anywhere}
 .sh-sheet li.in{opacity:1;animation:found .45s cubic-bezier(.3,1.5,.5,1)}
 .sh-sheet li svg,.about li svg{flex:none;width:21px;height:21px;margin-top:-1px}
 .foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:6px}
@@ -233,10 +237,116 @@ html:not([lang|=zh]) .sh-sheet ul{font-size:14px;line-height:1.25}
 .string .peg{position:relative;flex:0 1 150px}
 .string .photo.sel{outline:3px solid var(--s-brass);outline-offset:2px;transform:scale(1.05)}
 .photo em small{display:block;font-size:inherit}
-.string .photo em{left:-6px;top:auto;bottom:45px;font-size:11.5px;padding:3px 6px;transform:rotate(-7deg)}
+.string .photo em{left:-6px;top:auto;bottom:45px;width:max-content;max-width:calc(100% + 12px);white-space:normal;text-wrap:balance;text-align:center;line-height:1.1;font-size:11.5px;padding:3px 6px;transform:rotate(-7deg)}
 .string .photo em small{display:none}
 .about{width:100%;max-width:480px;margin-top:20px;background:var(--s-paper);color:var(--s-ink);border:2px solid var(--s-ink);border-radius:14px;padding:12px 16px 16px;display:flex;flex-direction:column;align-items:center;gap:12px}
 .about ul{width:100%}
+
+/* ---------- presents and parcels: they stand in the room like the furniture, and answer a tap ---------- */
+.gift,.parcel{width:calc(var(--w)*var(--k,1)*1px);height:calc(var(--h)*var(--k,1)*1px);display:block;transition:filter .2s}
+.gift>*,.parcel>svg{display:block;width:100%;height:100%;overflow:visible}
+.gift::after,.parcel::after{content:"";position:absolute;inset:-5px}
+.gift:focus-visible,.parcel:focus-visible{outline:2.5px solid var(--s-red);outline-offset:3px;border-radius:8px}
+@media (hover:hover){.gift:hover,.parcel:hover{filter:brightness(1.06)}}
+.alley .sh-gifts,.alley .sh-cup{display:none}
+.touched.g-keke{animation:wobble .5s ease}.touched.g-ahui{animation:wobble .5s ease}.touched.g-tuanzi{animation:knock .3s ease}.touched.g-dafu{transform-origin:12% 8%;animation:flap .6s ease}.touched.g-xiaoli{transform-origin:45% 2%;animation:flap .7s ease}
+@keyframes wobble{25%{transform:rotate(-5deg)}60%{transform:rotate(4deg)}}
+@keyframes knock{40%{transform:translateY(2px) scale(1.03,.96)}}
+@keyframes flap{30%{transform:rotate(7deg)}65%{transform:rotate(-4deg)}}
+.playing .g-tuanzi .reel{animation:reel 2.6s linear infinite}
+@keyframes reel{to{transform:rotate(360deg)}}
+.g-buding .lure{animation:lure 4.6s ease-in-out infinite}.touched.g-buding .lure{animation:lured .5s ease-in-out 3}
+@keyframes lure{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(3deg)}}
+@keyframes lured{0%,100%{transform:rotate(-12deg)}50%{transform:rotate(16deg)}}
+.parcel{animation:hopbox 3.4s ease-in-out var(--d,0s) infinite;transform-origin:50% 100%}
+@keyframes hopbox{0%,72%,100%{transform:none}78%{transform:scale(1.05,.94)}84%{transform:translateY(-7%) scale(.98,1.03) rotate(-2deg)}91%{transform:scale(1.03,.97)}}
+.parcel i{position:absolute;right:-4%;top:-10px;width:max(26px,calc(34*var(--k,1)*1px));aspect-ratio:1;border-radius:50%;overflow:hidden;background:#f1d9ac;border:1.8px solid var(--s-ink);box-shadow:0 2px 0 rgba(47,27,16,.35)}
+.parcel i img,.sh-slip.who i img,.note i img,.sets i img{width:100%;height:100%;display:block;object-fit:cover}
+
+/* tags of wool on the hangers, and a sticker on what came with the van */
+.wool{position:absolute;left:calc(50% + 3px);top:8px;width:23px;height:30px;transform-origin:50% 8%;animation:tagin .5s cubic-bezier(.3,1.6,.5,1);z-index:2;pointer-events:none}
+.laid .wool{top:auto;bottom:0;left:calc(50% + 8px)}.laid .peg .wool{top:2px;bottom:auto}
+.wool svg{width:100%;height:100%;transform:rotate(7deg)}
+@keyframes tagin{from{transform:rotate(-40deg) scale(.3);opacity:0}}
+.ware.fresh::after{content:"";position:absolute;left:calc(50% - 27px);top:7px;width:18px;height:18px;background:#ffd45e;clip-path:polygon(50% 0,61% 20%,82% 11%,82% 33%,100% 43%,86% 58%,94% 79%,72% 78%,62% 99%,47% 83%,28% 97%,23% 75%,1% 73%,11% 53%,0 34%,22% 30%,24% 8%,43% 18%);pointer-events:none}
+.laid .ware.fresh::after{top:auto;bottom:14px;left:calc(50% - 32px)}.laid .ware.peg.fresh::after{top:3px;bottom:auto;left:calc(50% - 29px)}
+.ware.want{z-index:4}.ware.want::before{content:"";position:absolute;left:50%;top:50%;width:130%;aspect-ratio:1;transform:translate(-50%,-50%);border:0;border-radius:50%;background:radial-gradient(closest-side,rgba(255,232,150,.85),rgba(255,214,110,.35) 55%,rgba(255,214,110,0));animation:glowin 1.1s ease-in-out infinite;z-index:-1;box-shadow:none}
+.hung .ware.want{animation:beckon .8s ease-in-out infinite}.laid .ware.want{animation:bounce .8s ease-in-out infinite}
+@keyframes beckon{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+@keyframes bounce{0%,100%{transform:none}50%{transform:translateY(-5px)}}
+@keyframes glowin{50%{opacity:.55}}
+
+/* ---------- a sheet of paper over everything: letters, the children's drawing, the handbook ---------- */
+.sh-card{position:absolute;inset:0;z-index:12;display:grid;place-items:center;padding:max(14px,env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom));background:rgba(40,18,30,.66);overflow-y:auto;animation:fade .25s}
+.sh-paper{position:relative;width:min(100%,400px);background:var(--s-paper);border:2px solid var(--s-ink);border-radius:16px;padding:18px 18px 20px;box-shadow:0 8px 0 rgba(20,8,14,.35);display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--s-ink);font-family:var(--talk)}
+.sh-paper h2{margin:0;font-weight:400;font-size:21px;line-height:1.25;text-align:center}
+.unbox{position:relative;flex:none;width:100%;height:clamp(120px,27vh,230px);display:grid;grid-template:100%/100%}
+.unbox>div{grid-area:1/1;min-width:0;min-height:0}
+.unbox svg{width:100%;height:100%;overflow:visible;display:block}
+.present{opacity:0;transform:scale(.3)}
+.gift-card h2,.gift-card .note,.gift-card .does,.gift-card>.sh-cta{opacity:0}
+.wrapped{animation:shakebox .42s ease-in-out 2}
+@keyframes shakebox{20%{transform:rotate(-7deg)}50%{transform:rotate(6deg) scale(1.04)}80%{transform:rotate(-4deg)}}
+.open .wrapped{animation:none;opacity:0;transform:scale(1.35);transition:transform .22s,opacity .22s}
+.open .present{opacity:1;transform:none;transition:transform .5s cubic-bezier(.3,1.7,.5,1) .08s,opacity .12s .08s}
+.open h2,.open .note,.open .does,.open>.sh-cta{opacity:1;transition:opacity .35s .35s}
+.open .does,.open>.sh-cta{transition-delay:.55s}
+.note{width:100%;background:#fffdf6 repeating-linear-gradient(transparent 0 25px,rgba(74,110,150,.2) 25px 26px);border:1.4px solid rgba(74,46,38,.5);border-radius:4px;padding:9px 13px 8px;font-size:16px;line-height:26px;transform:rotate(-.6deg)}
+.note p{margin:0;text-wrap:pretty}
+.note b{display:flex;align-items:center;justify-content:flex-end;gap:7px;font-weight:400;margin-top:4px}
+.note i{width:30px;height:30px;border-radius:50%;overflow:hidden;border:1.5px solid var(--s-ink)}
+.note.kid{background:#fffdf6;text-align:center;font-size:18px}.note.kid b{justify-content:center;font-size:15px;color:#8a6a58}
+.does{margin:0;font-size:14.5px;line-height:1.45;text-align:center;color:var(--s-red);text-wrap:balance}
+.sh-paper .acts{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:16px}
+.shut{position:absolute;right:12px;top:12px;z-index:1}
+.book{background:#fffaf0 linear-gradient(90deg,rgba(74,46,38,.16),transparent 26px)}
+.book ul{list-style:none;margin:0;padding:0;width:100%;display:grid;gap:6px}
+.book li{display:grid;grid-template-columns:112px 1fr;align-items:center;gap:12px;border-top:1.4px dashed rgba(74,46,38,.3);padding-top:8px}
+.book li:first-child{border-top:0;padding-top:0}
+.book p{margin:0;font-size:17px;line-height:1.4}
+.peek{position:relative;display:block;width:112px;height:clamp(120px,21vh,186px);--flat:-36deg;overflow:hidden;border-radius:10px;background:#f3e4c4}
+.peek>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.peek .ear{transition:transform .28s cubic-bezier(.3,1.7,.5,1)}
+.turn{background:#fff}.turn:disabled{opacity:.3}
+
+/* ---------- behind the shop: the van, three crates, a delivery note ---------- */
+.sh-load{position:absolute;inset:0;z-index:6;display:none;flex-direction:column;gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(#5b4a63,#3c3148);border-top:2px solid var(--s-line)}
+.alley .sh-load{display:flex}
+.alley .sh-rack{height:clamp(268px,42vh,400px);height:clamp(268px,42dvh,400px)}
+.alley .sh-stage{background:#4a4a78}
+.alley .sh-shade{background:radial-gradient(closest-side,rgba(38,24,54,.6),rgba(38,24,54,.4) 60%,rgba(38,24,54,0))}
+.bay{flex:1 1 0;min-height:0;display:flex;justify-content:center;gap:clamp(4px,1.6vw,16px)}
+.box{position:relative;flex:1 1 0;min-width:0;max-width:230px;margin:0 -3px;display:flex;flex-direction:column;align-items:center;color:#fff3dc;font-family:var(--talk);font-size:14px;line-height:1.15;transition:transform .25s cubic-bezier(.3,1.6,.5,1),opacity .3s}
+.box svg{flex:1 1 0;min-height:0;width:100%;overflow:visible}
+.box b{font-weight:400;padding:2px 7px 3px;margin-top:3px;border-radius:7px;text-align:center}
+.box{transform-origin:50% 100%}.box[aria-pressed=true]{transform:translateY(-4px) scale(1.08);z-index:1}
+.box[aria-pressed=true] b{background:var(--s-brass);color:var(--s-ink)}
+.box:active{transform:scale(.96)}
+.sold .box{opacity:.35}.sold .box.mine{opacity:1;animation:carried 2.6s ease-in forwards}
+@keyframes carried{0%{transform:scale(1.05)}14%{transform:translateY(-14px) rotate(-3deg) scale(1.08)}28%{transform:translateY(-4px) rotate(2deg) scale(1.05)}100%{transform:translate(-40px,-190px) scale(.35);opacity:0}}
+.sold .bill{opacity:0;transition:opacity .3s}
+.bill{flex:none;min-height:134px;background:#fffaf0;color:var(--s-ink);border:1.8px solid var(--s-ink);border-radius:5px;padding:8px 9px 9px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:6px 10px;font-family:var(--talk);box-shadow:0 3px 0 rgba(20,8,14,.35)}
+.bill p{grid-column:1/-1;margin:0;text-align:center;font-size:16px}
+.goods{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.goods span{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0}
+.goods svg{width:100%;height:clamp(38px,6.4vh,64px)}
+.goods em{font-style:normal;font-family:var(--font);font-size:11px;line-height:1.15;text-align:center;margin-top:2px;max-width:100%;overflow-wrap:anywhere}
+.sets{display:flex;flex-wrap:wrap;gap:2px 9px;font-size:13px;line-height:1.3;align-items:center}
+.sets>span{color:#8a6a58}
+.sets b{font-weight:400;display:inline-flex;align-items:center;gap:4px}
+.sets i{width:21px;height:21px;border-radius:50%;overflow:hidden;border:1.3px solid var(--s-ink);flex:none}
+.bill .sh-cta{font-size:16px;padding:8px 14px 9px;margin-bottom:5px}
+.sh-slip.who{width:calc(var(--sw,114px) + 10px);padding:12px 8px 7px}
+.sh-slip.who li{align-items:center;padding:3px 0}.sh-slip.who li:first-child{padding-bottom:1px}.sh-slip.who li:nth-child(2){border-top:0}
+.sh-slip.who b{font-weight:400;color:var(--s-red)}
+.sh-slip.who i{width:26px;height:26px;margin:0;border-radius:50%;overflow:hidden;border:1.4px solid var(--s-ink)}
+.sh-slip.who small{display:block;font-size:.84em;color:#8a6a58}
+.sh-fade{position:absolute;inset:0;z-index:20;background:#1d1526;opacity:0;pointer-events:none;transition:opacity .42s}
+.sh-fade.on{opacity:1;pointer-events:auto}
+/* on the wall: which crate hangs there when they come again */
+.stock{width:100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px;color:#8a6a58}
+.stock button{font-family:var(--talk);font-size:14px;line-height:1.2;color:var(--s-ink);border:1.5px solid rgba(74,46,38,.5);border-radius:8px;padding:6px 9px;background:#fffaf0;min-height:34px}
+.stock [aria-pressed=true]{background:var(--s-brass);border-color:var(--s-ink)}
 
 /* free dressing: the way back */
 .to-shop{position:absolute;left:10px;top:10px;z-index:6;display:flex;align-items:center;gap:6px;font-family:var(--font);font-size:15px;color:#fff6e4;background:#9c3f45;border:2px solid #4a2e26;border-radius:11px;padding:5px 12px 6px 8px;box-shadow:0 3px 0 #772c34,0 4px 0 1.5px #4a2e26;transition:transform .12s}
@@ -259,8 +369,10 @@ html:not([lang|=zh]) .sh-sheet ul{font-size:14px;line-height:1.25}
   .sh-rack{height:auto;border-top:0;border-left:3px solid var(--s-line)}
   .sh-scroll{overflow-x:hidden;overflow-y:auto}
   .sh-say{left:50%;right:auto;width:min(calc(100% - 24px),480px);transform:translateX(-50%)}
+  .alley .sh-rack{height:auto}
+  .sh-load{border-top:0;justify-content:center;gap:14px;padding:16px clamp(10px,2vw,26px)}.bay{flex:0 1 46%}.goods svg{height:clamp(40px,9vh,96px)}
   .sh-sheet{justify-content:center;border-top:0;padding:16px clamp(16px,2.4vw,34px)}
-  .sh-sheet ul{flex:none;padding-right:0;margin:6px 0 14px}
+  .sh-sheet ul{flex:none;margin:6px 0 14px}.sh-sheet ul::before{display:none}
   .sh-sheet .photo{position:relative;right:auto;top:auto;align-self:center;width:clamp(120px,15vw,210px);margin:0 0 22px;transform:rotate(3deg)}
   @keyframes rise{from{transform:translateX(30%);opacity:0}}
 }
@@ -273,18 +385,27 @@ html:not([lang|=zh]) .sh-sheet ul{font-size:14px;line-height:1.25}
   .sh-sheet h2{font-size:18px}.sh-sheet ul{font-size:19px;line-height:1.4}html:not([lang|=zh]) .sh-sheet ul{font-size:17px}
   .photo b{font-size:17px}.photo .hs svg{width:16px;height:16px}
   .closing .string .photo{flex-basis:180px}.closing .string{max-width:680px}
+  .box{font-size:17px}.bill{padding:14px 16px 16px;gap:10px 14px}.bill p{font-size:19px}.goods em{font-size:12.5px}.sets{font-size:15.5px;flex-direction:column;align-items:flex-start;gap:5px}.sets i{width:28px;height:28px}
+  .sh-slip.who i{width:32px;height:32px}.sh-paper{width:min(100%,460px);gap:13px;padding:24px 26px}.note{font-size:18px}.does{font-size:16px}.book li{grid-template-columns:140px 1fr}.peek{width:140px}.book p{font-size:19px}
 }
 @media (min-width:560px) and (max-height:560px){
   .sh-say{min-height:56px;font-size:15.5px;padding:10px 12px 8px;top:calc(max(5px,env(safe-area-inset-top)) + 38px)}
-  .sh-slip{font-size:12.5px;padding:11px 8px 6px}.sh-slip li{padding:3px 0}html:not([lang|=zh]) .sh-slip{font-size:12px;line-height:1.12}.sh-tip{font-size:12.5px;bottom:12px}.sh-mirror{bottom:14px;font-size:15px;padding:8px 13px 9px}
+  html:not([lang|=zh]) .sh-say{font-size:14.5px;line-height:1.25}
+  .sh-slip{font-size:12.5px;padding:10px 8px 5px}.sh-slip li{padding:3px 0}html:not([lang|=zh]) .sh-slip{font-size:12px;line-height:1.12}html:not([lang|=zh]) .sh-slip li{padding:2px 0}.sh-tip{font-size:12.5px;bottom:12px}.sh-mirror{bottom:14px;font-size:15px;padding:8px 13px 9px}
   .sh-sheet{overflow-y:auto}.sh-sheet .photo{width:88px;margin-bottom:12px}.sh-sheet ul{font-size:14px}
   .plank{margin-top:26px;padding:14px 10px 11px}html[lang|=zh] .plank strong{font-size:27px}
   .closing{justify-content:flex-start;gap:12px}.closing .string .photo{flex-basis:104px}
+  .sh-load{gap:6px;padding:8px}.bay{flex:1 1 0}.box{font-size:12px}.bill{min-height:112px;padding:5px 7px 6px;gap:3px 8px}.goods svg{height:36px}.goods em{font-size:10px}.sets{font-size:11.5px}.sets i{width:17px;height:17px}.bill .sh-cta{font-size:14px;padding:6px 10px 7px}.bill p{font-size:14px}
+  .sh-slip.who{padding:9px 6px 4px}.sh-slip.who i{width:20px;height:20px}
+  .sh-paper{width:min(100%,620px);display:grid;grid-template-columns:38% 1fr;padding:14px 18px;gap:6px 18px;align-items:center;justify-items:center}.gift-card .unbox{grid-row:1/5;height:min(74vh,250px)}.note{font-size:14.5px;line-height:22px;background-size:auto}.does{font-size:13px}.gift-card .acts{grid-column:2}
+  .sh-paper.book{display:flex;gap:8px}.book ul{grid-auto-flow:column;grid-auto-columns:1fr}.book li{grid-template-columns:84px 1fr;border-top:0;padding-top:0}.peek{width:84px;height:min(46vh,170px)}.book p{font-size:14px}
 }
 @media (max-height:700px) and (max-width:559px){
   .sh-slip{font-size:13px;padding:10px 7px 4px}.sh-slip li{padding:3px 0;gap:5px}html:not([lang|=zh]) .sh-slip{font-size:12px;line-height:1.12}html:not([lang|=zh]) .sh-slip li{padding:2.5px 0}.sh-tip{font-size:13px;bottom:12px}
   .sh-say{font-size:16.5px}
+  .bill{min-height:112px;padding:6px 7px 7px;gap:3px 8px}.goods svg{height:38px}.goods em{font-size:10px}.sets{font-size:12px}.sets i{width:18px;height:18px}.bill .sh-cta{font-size:14.5px;padding:6px 11px 7px}.box{font-size:12.5px}.sh-load{gap:5px;padding:7px 8px calc(7px + env(safe-area-inset-bottom))}
+  .sh-slip.who i{width:20px;height:20px}.sh-slip.who li{padding:2px 0}.sh-paper{gap:7px;padding:14px 14px 16px}.sh-paper h2{font-size:18px}.note{font-size:14.5px;line-height:22px;background:#fffdf6}.does{font-size:13px}
 }
-@media (max-width:359px){.sh-slip{font-size:12px}.sh-say{font-size:15px;padding:12px 12px 8px 14px}html:not([lang|=zh]) .sh-say{font-size:14.5px}}
+@media (max-width:359px){.plank{margin-top:56px}.bay{padding:0 5px}.goods svg{height:31px}html:not([lang|=zh]):not([lang=ja]) .plank strong{font-size:22px}.sh-slip{font-size:12px}.sh-slip.who{padding:9px 6px 2px}.sh-slip.who i{width:18px;height:18px}.sh-slip.who li{padding:1.5px 0}.sh-slip.who small{font-size:.8em;line-height:1.05}.sh-say{font-size:15px;padding:12px 12px 8px 14px}html:not([lang|=zh]) .sh-say{font-size:14.5px}.sh-sheet{padding:9px 12px calc(9px + env(safe-area-inset-bottom))}.sh-sheet ul::before{width:106px;height:88px}html:not([lang|=zh]) .sh-sheet ul{font-size:12px;line-height:1.18}.sh-sheet li{padding:2.5px 0;gap:6px}.sh-sheet li svg{width:17px;height:17px}.sh-sheet .photo{width:100px;right:10px}.sh-sheet .sh-cta{font-size:15px;padding:6px 13px 7px}}
 /* "reduce motion": the decoration stops; ears, tails and walking stay, they are the game */
-@media (prefers-reduced-motion:reduce){.sh-sign,.sh-marks svg,.sh-cup .steam,.sh-night{animation:none}}
+@media (prefers-reduced-motion:reduce){.sh-sign,.sh-marks svg,.sh-cup .steam,.sh-night,.parcel,.lure,.reel,.wool,.sh-card,.wrapped,.ware.want{animation:none!important}.open .present,.open h2,.open .note,.open .does,.open>.sh-cta{transition:none}}

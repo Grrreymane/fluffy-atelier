@@ -6253,6 +6253,285 @@ function woodTile(kind) {
   return wrap(120, 72, path(K.ellPath(60, 36, 19, 21), { fill: dk, opacity: .16 }) + cut(K.ellPath(60, 36, 19, 21)) + cut(leaf(1)) + cut(leaf(-1)) + path(`M60,50C52,50 48,44 52,39Q55,35 60,35T68,39C72,44 68,50 60,50Z${disc(50.4, 31.6, 2.9)}${disc(56.6, 27.4, 3)}${disc(63.4, 27.4, 3)}${disc(69.6, 31.6, 2.9)}`, { fill: dk, opacity: .55 }));
 }
 
+/* ---- alley_scene.js ---- */
+/* ===== alley_scene.js — behind the shop after closing time, when the van comes (viewBox 0 0 900 780, floor and feet as in shop_scene.js) =====
+   Night, but the lamp over the back door and the van's lights are warm: the middle, where the driver stands, is lit. A phone
+   shows about x 120 to 780; the bins on the left and the front of the van on the right are for wide screens. */
+function alleyScene(P, o = {}) {
+  const I = '#3a2a40', K = sceneKit(P, { ink: I, lw: 1.6 }), { ctx, nl, p, l, pen, sh, shIn, cel, within, grad, rad, glow, rect, curve, ellPath, limb, dots, ivyLeaf, foliage, frond, clumpD, paving, blades, sag, cord } = K;
+  const W = SHOP.w, H = SHOP.h, F = SHOP.floor, C = {
+    sky: ['#2b3560', '#6a5a86', '#b07a86'], brick: '#8a5f63', brickT: ['#9b6d6b', '#7c5259', '#a67870', '#744c57'], joint: '#5c4152', stone: '#b7a3a6', stoneHi: '#d8c5bf', stoneLo: '#8b7a88',
+    door: '#4f7d72', doorHi: '#7fab9b', doorLo: '#345a54', brass: '#dcb055', brassHi: '#f6dc97', wood: '#8f6146', woodHi: '#b88560', woodLo: '#694431', iron: '#4a4658', ironHi: '#7f7a90', cob: ['#7d7288', '#8a7e92', '#716680', '#96899a'], cobJ: '#554a66', lamp: '#ffdf9a',
+    van: '#e8a24a', vanHi: '#f8cf8c', vanLo: '#bd7a34', cream: '#f8ecd2', red: '#b8434c', redHi: '#dd8a86', leaf: ['#4c7060', '#5f8670', '#7fa384'], tyre: '#3a3542',
+  };
+  const box = (x, y, w, h, c, hi, k = 1.6) => cel(rect(x, y, w, h), c, hi ? nl(rect(x, y, w, Math.min(3, h * .3)), hi) : '', k);
+  const rod = (d, c, w, hi) => path(d, { fill: 'none', stroke: I, 'stroke-width': w + 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }) + path(d, { fill: 'none', stroke: c, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }) + (hi ? path(d, { fill: 'none', stroke: hi, 'stroke-width': r1(w * .32), 'stroke-linecap': 'round', transform: `translate(${r1(-w * .2)},${r1(-w * .22)})` }) : '');
+  let s = '';
+
+  /* ---- sky and the backs of other houses ---- */
+  s += nl(rect(0, 0, W, 260), grad('sky', [[0, C.sky[0]], [.6, C.sky[1]], [1, C.sky[2]]])) + glow(128, 62, 60, 60, '#fff0c8', .5) + nl('M128,38a24,24 0 1 0 22,33a19,19 0 1 1 -22,-33z', '#fff0cc');
+  const rs = rng(6); s += nl(Array.from({ length: 34 }, () => { const x = rs() * 900, y = 4 + rs() * 112; return Math.hypot(x - 128, y - 62) < 44 ? '' : starD(x, y, 1.6 + rs() * 2.6, .3, 4); }).join(''), '#fff6dc', { opacity: .8 });
+  s += nl('M0,170V120h70v-16h20v16h40l30,-28l34,28v20h90v-34h26v-14h14v14h50v48h120v-30l40,-26l40,26v18h130v-44h60v-12h16v12h60v70h60v60H0z', '#4a4a78', { opacity: .8 }) + nl([[22, 132], [44, 132], [152, 118], [292, 116], [330, 116], [516, 128], [716, 104], [740, 104], [790, 120]].map(([x, y]) => rect(x, y, 9, 13)).join(''), '#ffd68a', { opacity: .85 });
+
+  /* ---- the wall ---- */
+  const top = 168;
+  s += cel(rect(-5, top, W + 10, F - top + 4), C.brick, K.bricks(-5, top, W + 10, F - top + 4, 8, C.brickT, C.joint, 34, 14), 1.6);
+  // the lamp warms the wall; further off it is evening
+  s += ell(330, 380, 330, 270, { fill: rad('warm', [[0, C.lamp, .62], [.45, '#ffc98a', .3], [1, '#ffc98a', 0]]) });
+  s += sh(rect(-5, F - 60, W + 10, 64), .06) + sh(`M560,${top}H905V${F + 4}H640Z`, .1);
+  s += box(-5, top - 16, W + 10, 20, C.stone, C.stoneHi) + sh(rect(-5, top + 4, W + 10, 9), .14) + l(`M0,${top - 4}H${W}`, 1, .4) + l([90, 210, 350, 470, 610, 740, 850].map(x => `M${x},${top - 16}v20`).join(''), 1, .5);
+  s += box(-5, F - 26, W + 10, 30, C.stoneLo, C.stone) + l([40, 160, 300, 420, 520, 660, 790].map(x => `M${x},${F - 26}v30`).join('') + `M0,${F - 12}H${W}`, 1, .4);
+  // repaired brickwork, a bricked-up window, chalk marks at a child's height
+  s += pen('M700,214q12,18 4,36t10,34M62,300q-8,14 2,28t-6,26', 1.6, .45, C.joint) + p(rect(716, 214, 96, 104), '#7f565c', 1.5) + within(rect(716, 214, 96, 104), K.bricks(716, 214, 96, 104, 31, C.brickT, C.joint, 32, 13)) + box(708, 316, 112, 11, C.stone, C.stoneHi, 1.4) + p('M712,214q52,-22 104,0v-13q-52,-22 -104,0z', C.stone, 1.4);
+
+  /* ---- back door, open: the shop's light falls out ---- */
+  const dx = 166, dw = 116, dy = 296;
+  s += p(rect(dx - 15, dy - 17, dw + 30, F - dy + 19), C.stone, 1.6) + nl(rect(dx - 15, dy - 17, 5, F - dy + 19), C.stoneHi) + l([330, 370, 412, 456, 500, 544].map(y => `M${dx - 15},${y}h15M${dx + dw},${y - 14}h15`).join(''), 1, .5);
+  s += cel(rect(dx, dy, dw, F - dy), grad('in', [[0, '#f6cf8c'], [.6, '#ffe6b0'], [1, '#e8b878']]), nl(rect(dx, dy + 150, dw, 160), '#c98f5e', { opacity: .55 }) + nl(rect(dx, dy + 148, dw, 4), '#a56d46', { opacity: .7 })
+    // a rail of clothes and a shelf inside, just shapes
+    + nl(rect(dx + 34, dy + 40, 90, 3), '#a56d46') + [[47, '#c46a66', 50], [64, '#8a94b4', 64], [80, '#8ba58a', 44], [95, '#d6a868', 58], [110, '#a87a94', 50]].map(([a, c, h]) => l(`M${dx + a},${dy + 42}v6`, 1.4, .8, '#a56d46') + nl(`M${dx + a},${dy + 47}l9,6l1.4,${h}h-20.8l1.4,${-h}z`, c, { opacity: .85 }) + nl(`M${dx + a - 9},${dy + 53}l4,-3l-1,${h + 3}h-4.4z`, '#ffffff', { opacity: .25 })).join('')
+    + nl([[40, '#c46a66'], [66, '#e0c48a'], [92, '#8a94b4']].map(([a]) => rect(dx + a, dy + 126, 20, 22)).join(''), '#c79a6e') + nl([[40], [66], [92]].map(([a]) => rect(dx + a, dy + 126, 20, 5)).join(''), '#a5673c', { opacity: .7 }) + sh(`M${dx + dw - 26},${dy}h30v300h-60z`, .06), 1.8);
+  // the door leaf, swung in to the left, with a round window
+  s += cel(`M${dx},${dy}L${dx + 36},${dy + 12}V${F + 6}L${dx},${F}Z`, C.door, nl(`M${dx},${dy}l5,2V${F}h-5z`, C.doorHi) + sh(`M${dx + 24},${dy}h16v300h-16z`, .1) + l(`M${dx + 8},${dy + 128}l20,3V${F - 18}l-20,-5zM${dx + 8},${dy + 118}`, 1.2, .7) + pen(`M${dx + 14},${dy + 150}v70`, 1, .5, C.doorHi), 1.6) + p(ellPath(dx + 18, dy + 72, 10, 22), '#ffe9b8', 1.5) + l(`M${dx + 18},${dy + 50}v44M${dx + 8},${dy + 72}h20`, 1.4, .9) + p(disc(dx + 30, dy + 176, 3.4), C.brass, 1.1);
+  s += cel(`M${dx - 24},${F}H${dx + dw + 24}L${dx + dw + 34},${F + 17}H${dx - 34}Z`, C.stoneHi, nl(`M${dx - 34},${F + 13}H${dx + dw + 34}v5H${dx - 34}z`, C.stoneLo), 1.5);
+  // a striped awning over it, and a hanging sign: a hanger with ears
+  const aw = (x, y, w, h, n) => { let q = ''; for (let i = 0; i < n; i++) { const u = w / n; q += nl(`M${r1(x + 10 + i * (w - 20) / n)},${y}h${r1((w - 20) / n)}L${r1(x + (i + 1) * u)},${y + h}q${r1(-u / 2)},13 ${r1(-u)},0z`, i % 2 ? C.cream : C.red); } let e = `M${x + 10},${y}H${x + w - 10}L${x + w},${y + h}`; for (let i = 0; i < n; i++) e += `q${r1(-w / n / 2)},13 ${r1(-w / n)},0`; return sh(rect(x + 6, y + h, w - 8, 18), .16) + cel(e + 'Z', C.red, q + nl(rect(x, y, w, 4), '#ffffff', { opacity: .35 }) + sh(`M${x + w * .6},${y}H${x + w + 4}v${h + 16}H${x + w * .66}Z`, .1), 1.6); };
+  s += aw(dx - 28, dy - 50, dw + 56, 34, 9);
+  s += rod('M334,236h44', C.iron, 3.4, C.ironHi) + rod('M338,250q14,-2 18,-13', C.iron, 2) + rod('M352,238v10M372,238v10', C.brass, 1.4) + cel(curve([[340, 250, 1], [384, 250, 1], [386, 288], [362, 300], [338, 288]]), C.door, nl(curve([[340, 250, 1], [346, 250, 1], [345, 288], [352, 296], [338, 288]]), C.doorHi) + sh(rect(370, 248, 20, 54), .1), 1.5) + path('M362,262q-5,-1 -4,-5t6,-2t0,6v5l-15,11q-2,3 2,3h22q4,0 2,-3l-13,-11', { fill: 'none', stroke: C.brassHi, 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  /* ---- the lamp ---- */
+  s += rod('M306,262V240Q306,226 292,226', C.iron, 3.6, C.ironHi) + glow(306, 286, 78, 74, '#fff0b8', .9, .45) + p('M291,268q2,-13 15,-14t15,14z', C.doorLo, 1.5) + cel('M294,268h24l-4,20q-8,5 -16,0z', '#fff3c4', nl('M298,268h6l-1,21q-3,0 -4,-1z', '#ffffff'), 1.4) + l('M306,268v22', 1.1, .5);
+  /* ---- drainpipe with ivy; an electricity box ---- */
+  s += rod(`M428,${top + 6}V${F - 14}q0,10 10,12`, C.stoneLo, 9, C.stoneHi) + [236, 360, 480].map(y => box(420, y, 16, 7, C.iron, C.ironHi, 1.2)).join('');
+  { const r = rng(12), lv = []; for (const [n, x0, y0, x1, y1, m] of [[22, 430, 330, 424, 176, 13], [16, 428, 260, 456, 188, 10], [16, 426, 250, 398, 184, 9], [12, 456, 186, 520, 178, 8], [10, 398, 182, 356, 176, 7]]) for (let i = 0; i < n; i++) { const t = (i + .5) / n; lv.push([lerp(x0, x1, t) + (r() - .5) * m * 2, lerp(y0, y1, t) + (r() - .5) * m, 7 + r() * 4, r() * 6]); } s += foliage(lv, C.leaf, ivyLeaf, I, .8); }
+  s += cel(rect(476, 300, 44, 56), C.stoneLo, nl(rect(476, 300, 5, 56), C.stoneHi) + sh(rect(506, 300, 16, 56), .12), 1.5) + p(ellPath(498, 318, 11, 10), '#e9f1ec', 1.2) + l('M498,318l6,-5M490,313l2,1M498,310v2', 1.2, .8) + p('M494,338l6,-9l-1,7h5l-7,10l1,-8z', C.brass, 1) + rod(`M484,356V${F - 30}`, C.iron, 2.4);
+
+  /* ---- ground: cobbles, wet from the afternoon ---- */
+  s += paving(F, H + 6, () => -10, () => W + 10, 5, C.cob, C.cobJ, { h: 11, grow: 1.13, n: 22, w: 1.5, wild: .5, lit: '#a99bb0' });
+  s += nl(`M${dx + 30},${F + 4}H${dx + dw + 6}L${dx + dw + 150},${H}H${dx + 40}Z`, C.lamp, { opacity: .34, style: 'mix-blend-mode:soft-light' }) + ell(430, 700, 300, 82, { fill: rad('floorlight', [[0, C.lamp, .5], [.6, C.lamp, .2], [1, C.lamp, 0]]) }) + sh(rect(0, F, W, 10), .16);
+  const pud = curve([[300, 752], [336, 740], [392, 742], [420, 752], [398, 764], [344, 768], [308, 764]]);
+  s += cel(pud, '#5d6a94', nl('M326,744h46v26h-60z', '#ffdf9a', { opacity: .55 }) + nl(curve([[306, 756], [340, 746], [388, 748], [350, 754]]), '#a9b8d8', { opacity: .7 }), 1.1) + pen('M330,760q20,3 44,-1', 1.2, .7, '#d6dff0');
+
+  /* ---- the van ---- */
+  s += van(532, 676);
+
+  /* ---- left: bins, a broom, flattened cartons ---- */
+  s += sh(ellPath(84, 650, 84, 10), .2);
+  s += g(cel('M0,0L56,-8L74,120L16,128Z', '#c99c68', nl('M0,0L56,-8l1,7L1,7z', '#e3be8d') + l('M28,-4L44,124', 1.1, .5) + sh('M40,-8H80V130H56Z', .1), 1.5), { transform: 'translate(104,512) rotate(5)' });
+  const bin = (x, y, w, h, c, hi, lo, open) => { let q = cel(`M${x},${y}H${x + w}L${x + w - 6},${y + h}Q${x + w / 2},${y + h + 7} ${x + 6},${y + h}Z`, c, [.2, .4, .6, .8].map(t => nl(`M${r1(x + w * t)},${y}h4l${r1((.5 - t) * 10)},${h + 6}h-4z`, lo)).join('') + nl(`M${x},${y}h8l5,${h + 5}h-7z`, hi, { opacity: .8 }) + sh(`M${x + w * .66},${y}h${w * .4}v${h + 8}h${-w * .46}z`, .13), 1.6) + rod(`M${x - 1},${y + 12}q-9,7 0,15M${x + w + 1},${y + 12}q9,7 0,15`, lo, 2.4); return q + g(cel(`M${x - 5},${y + 1}Q${x + w / 2},${y - 25} ${x + w + 5},${y + 1}Q${x + w / 2},${y + 10} ${x - 5},${y + 1}Z`, c, nl(`M${x},${y - 2}Q${x + w * .3},${y - 18} ${x + w * .56},${y - 14}Q${x + w * .3},${y - 8} ${x + 6},${y + 2}Z`, hi) + sh(`M${x + w * .6},${y - 26}h${w * .5}v40h${-w * .4}z`, .12), 1.6) + rod(`M${x + w / 2 - 8},${y - 13}q8,-9 16,0`, lo, 2.6), open ? { transform: `rotate(-11 ${x} ${y})` } : {}); };
+  s += bin(4, 560, 74, 88, '#7f8a9c', '#b4c0cd', '#5d677a', 1) + bin(70, 584, 66, 72, '#8b7a88', '#bba9b4', '#66586a');
+  s += p('M20,556l10,-20l7,3l-5,18z', '#e6d6bd', 1.1) + p('M44,552q-4,-14 6,-16t9,14z', '#8cb08a', 1.1);
+  s += rod('M150,640L138,468', C.wood, 3.4, C.woodHi) + cel('M138,628h26l6,30h-38z', C.brass, l('M143,634l-4,24M149,634l-1,24M155,634l2,24M160,634l5,22', 1, .6), 1.4) + rod('M139,632h24', C.red, 2.6);
+
+  /* ---- overhead: a string of bulbs from the wall to a pole out of sight ---- */
+  { const a = sag(-20, 118, 470, 132, 26, 11), b = sag(470, 132, 930, 96, 30, 10); s += cord(a, I, 1.6) + cord(b, I, 1.6); for (const [x, y] of [...a.slice(1, -1), ...b.slice(1, -1)]) s += glow(x, y + 13, 24, 24, '#ffe6a0', .85, .4) + p(rect(x - 2.4, y, 4.8, 5), C.iron, .9) + p(ellPath(x, y + 11, 5.4, 6.6), '#fff1bd', 1.1); }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${o.viewBox || `0 0 ${W} ${H}`}" preserveAspectRatio="${o.par || 'xMidYMax slice'}"${o.wh ? ` width="${o.wh[0]}" height="${o.wh[1]}"` : ''}><defs>${ctx.defsMarkup()}</defs>${s}</svg>`;
+
+  /* a three-wheeled van seen from the side: the open bed on the left, the cab on the right, an orange painted on the door */
+  function van(x, y) {
+    let q = sh(ellPath(x + 172, y + 16, 196, 15), .26);
+    const wheel = (cx, cy, r) => circ(cx, cy, r, { fill: C.tyre, stroke: I, 'stroke-width': 2 }) + circ(cx, cy, r * .8, { fill: 'none', stroke: '#5f586c', 'stroke-width': 1.6 }) + circ(cx, cy, r * .56, { fill: C.cream, stroke: I, 'stroke-width': 1.4 }) + circ(cx, cy, r * .56, { fill: 'none', stroke: C.brass, 'stroke-width': 1.6 }) + circ(cx, cy, r * .2, { fill: C.brass, stroke: I, 'stroke-width': 1.2 }) + dots([0, 1, 2, 3, 4].map(i => [cx + Math.cos(i * 1.257) * r * .37, cy + Math.sin(i * 1.257) * r * .37]), 1.5) .replace(/^/, '<path d="') + `" fill="${I}"/>` + path(`M${r1(cx - r * .84)},${r1(cy - r * .3)}A${r1(r * .9)},${r1(r * .9)} 0 0 1 ${r1(cx - r * .2)},${r1(cy - r * .87)}`, { fill: 'none', stroke: '#8b8398', 'stroke-width': 2, 'stroke-linecap': 'round' });
+    // chassis, inside of the bed with what is left of the day's load
+    q += p(rect(x + 8, y - 34, 330, 14), C.iron, 1.5) + wheel(x + 74, y - 14, 31);
+    q += cel(`M${x},${y - 214}H${x + 196}V${y - 40}H${x}Z`, '#6b4b52', nl(rect(x, y - 214, 200, 34), '#4f3645') + K.planks(x, y - 180, 196, 142, 24, ['#7d5a56', '#6f4f50', '#886358'], '#4a3340', 4, { op: .6 }) + sh(`M${x + 100},${y - 214}h100v180h-70z`, .12), 1.6);
+    const load = (a, b, w, h, c, hi) => cel(rect(x + a, y - b - h, w, h), c, nl(rect(x + a, y - b - h, w, 3), hi) + nl(rect(x + a, y - b - h, 4, h), hi) + l(`M${x + a},${y - b - h * .5}h${w}`, 1, .5) + sh(rect(x + a + w * .66, y - b - h, w * .4, h), .12), 1.4);
+    q += load(92, 84, 64, 34, '#c99c68', '#e3be8d') + load(16, 84, 60, 26, '#a9815a', '#cda77c') + load(24, 110, 44, 28, '#8fb0ad', '#c4d9d3') + load(100, 118, 44, 24, '#d9a0a6', '#f3cdd0') + p(`M${x + 162},${y - 82}q-7,-40 4,-48t18,10t2,38z`, '#cdb68a', 1.4) + rod(`M${x + 159},${y - 120}q12,6 25,-2`, C.red, 2);
+    // canvas cover on hoops, rolled up at the back
+    q += cel(`M${x - 8},${y - 200}Q${x - 6},${y - 262} ${x + 34},${y - 270}H${x + 170}Q${x + 204},${y - 264} ${x + 206},${y - 200}Z`, C.cream, Array.from({ length: 5 }, (_, i) => nl(`M${x + 14 + i * 40},${y - 276}h20l${(i - 2) * 1.6 + 2},80h-22z`, '#d98a52')).join('') + nl(`M${x - 8},${y - 200}Q${x - 6},${y - 262} ${x + 34},${y - 270}h20Q${x + 12},${y - 262} ${x + 8},${y - 200}Z`, '#ffffff', { opacity: .35 }) + sh(`M${x + 130},${y - 276}h80v80h-60z`, .12) + pen(`M${x + 50},${y - 266}q-4,30 -2,60M${x + 100},${y - 268}q-3,30 -1,62M${x + 150},${y - 266}q2,30 2,60`, 1.4, .35), 1.8);
+    let sc = `M${x - 8},${y - 200}H${x + 206}`; for (let i = 0; i < 11; i++) sc += `q${r1(-214 / 22)},13 ${r1(-214 / 11)},0`; q += sh(rect(x, y - 194, 200, 14), .14) + cel(sc + 'Z', '#d98a52', nl(rect(x - 8, y - 200, 214, 3), '#f0b988'), 1.5);
+    q += rod(`M${x + 6},${y - 190}V${y - 74}M${x + 192},${y - 190}V${y - 74}`, C.iron, 3, C.ironHi) + g(cel(ellPath(0, 0, 9, 9), '#e6d3b0', path('M-5,0a5,5 0 1 1 5,5a3.4,3.4 0 1 1 -2,-6', { fill: 'none', stroke: I, 'stroke-width': 1.1 }), 1.3), { transform: `translate(${x - 4},${y - 194})` });
+    // the side of the bed, and the tailboard let down
+    q += cel(rect(x - 2, y - 86, 200, 50), C.van, nl(rect(x - 2, y - 86, 200, 5), C.vanHi) + nl(rect(x - 2, y - 44, 200, 10), C.vanLo) + [0, 1, 2, 3].map(i => path(rect(x + 8 + i * 47, y - 76, 38, 28), { fill: 'none', stroke: C.vanLo, 'stroke-width': 2 }) + path(rect(x + 9 + i * 47, y - 75, 38, 28), { fill: 'none', stroke: C.vanHi, 'stroke-width': 1, opacity: .8 })).join('') + sh(rect(x + 140, y - 90, 64, 60), .1), 1.8);
+    q += cel(`M${x - 2},${y - 42}L${x - 46},${y - 34}V${y - 28}L${x - 2},${y - 35}Z`, C.vanHi, '', 1.5) + rod(`M${x},${y - 78}L${x - 40},${y - 35}`, C.iron, 1.4) + p(rect(x - 6, y - 70, 7, 14), C.red, 1.2) + glow(x - 3, y - 63, 20, 20, '#ff9a80', .6);
+    q += p(`M${x + 40},${y - 36}Q${x + 44},${y - 58} ${x + 74},${y - 58}T${x + 108},${y - 36}Z`, C.vanLo, 1.6) + wheel(x + 74, y - 14, 31) + path(`M${x + 38},${y - 34}Q${x + 44},${y - 56} ${x + 74},${y - 56}T${x + 110},${y - 34}`, { fill: 'none', stroke: I, 'stroke-width': 6 }) + path(`M${x + 38},${y - 34}Q${x + 44},${y - 56} ${x + 74},${y - 56}T${x + 110},${y - 34}`, { fill: 'none', stroke: C.van, 'stroke-width': 3 });
+    // cab
+    const cab = `M${x + 202},${y - 22}V${y - 196}Q${x + 204},${y - 214} ${x + 224},${y - 214}H${x + 278}Q${x + 296},${y - 214} ${x + 304},${y - 196}L${x + 326},${y - 128}Q${x + 344},${y - 118} ${x + 346},${y - 92}V${y - 40}Q${x + 346},${y - 24} ${x + 332},${y - 22}Z`;
+    q += wheel(x + 300, y - 10, 27);
+    q += cel(cab, C.van, nl(`M${x + 202},${y - 196}Q${x + 204},${y - 214} ${x + 224},${y - 214}H${x + 278}Q${x + 292},${y - 214} ${x + 300},${y - 204}H${x + 226}Q${x + 210},${y - 202} ${x + 209},${y - 186}V${y - 22}h-7z`, C.vanHi) + nl(`M${x + 200},${y - 52}h150v34h-150z`, C.cream) + nl(`M${x + 200},${y - 56}h150v4h-150z`, C.red) + sh(`M${x + 316},${y - 150}h40v140h-60q34,-60 20,-140z`, .13), 1.9);
+    q += cel(`M${x + 218},${y - 126}V${y - 188}Q${x + 220},${y - 198} ${x + 230},${y - 198}H${x + 270}Q${x + 282},${y - 198} ${x + 287},${y - 188}L${x + 304},${y - 126}Z`, '#8fb7c9', nl(`M${x + 218},${y - 126}L${x + 262},${y - 200}h16L${x + 240},${y - 126}Z`, '#d6ebef', { opacity: .8 }) + nl(`M${x + 262},${y - 126}q2,-22 16,-24t18,24z`, '#5b6f86', { opacity: .7 }), 1.6);
+    q += l(`M${x + 212},${y - 120}V${y - 26}M${x + 296},${y - 120}Q${x + 300},${y - 70} ${x + 270},${y - 30}`, 1.4, .8) + rod(`M${x + 222},${y - 108}h15`, C.brass, 3, C.brassHi);
+    // the sign: an orange, his name
+    q += g(cel(ellPath(0, 0, 19, 18), '#f08c3a', nl(ellPath(-6, -6, 9, 7), '#ffc07a') + sh('M4,-22H24V24H-8Q14,6 4,-22Z', .13) + dots([[-3, 6], [5, 9], [9, 0], [-10, 5], [2, 2]], 1).replace(/^/, '<path d="') + '" fill="#c9652a"/>', 1.6) + p('M0,-17q4,-9 15,-8q-2,10 -14,10z', '#6f9a5a', 1.3) + l('M1,-17q6,-5 13,-7', 1, .7) + rod('M0,-17q-2,-4 -5,-5', C.wood, 1.6), { transform: `translate(${x + 256},${y - 84})` });
+    // light, mirror, bumper
+    q += rod(`M${x + 306},${y - 156}l12,-10`, C.iron, 2) + p(`M${x + 314},${y - 178}h10v18h-10z`, C.iron, 1.2) + glow(x + 350, y - 82, 60, 46, '#fff0b4', .9, .45) + p(ellPath(x + 343, y - 82, 8, 13), '#fff6cf', 1.6) + path(ellPath(x + 343, y - 82, 8, 13), { fill: 'none', stroke: C.brass, 'stroke-width': 1.6 }) + cel(`M${x + 322},${y - 30}H${x + 352}Q${x + 356},${y - 24} ${x + 350},${y - 18}H${x + 322}Z`, C.stone, nl(rect(x + 320, y - 30, 36, 3), C.stoneHi), 1.4) + cel(`M${x + 268},${y - 22}Q${x + 272},${y - 46} ${x + 300},${y - 46}T${x + 334},${y - 22}L${x + 326},${y - 20}Q${x + 322},${y - 36} ${x + 300},${y - 36}T${x + 276},${y - 20}Z`, C.van, '', 1.5);
+    // a paper fox and a pine-tree freshener in the window; a scratch
+    return q + p(`M${x + 236},${y - 198}v10M${x + 236},${y - 188}l-6,12h12z`, '#5f8a5a', 1) + pen(`M${x + 150},${y - 66}l20,6M${x + 154},${y - 60}l10,3`, 1.2, .5);
+  }
+}
+
+/* ---- gift_art.js ---- */
+/* ===== gift_art.js — the presents in the shop, the parcels they come in, and what the children draw =====
+   Same hand and light as the room they stand in (shop_scene.js). Each picture has a box of its own, in the room's units;
+   GIFT_AT says where in the room its upper left corner goes (front: it stands before the customer). */
+const GIFT_BOX = { tuanzi: [92, 72], dafu: [98, 80], keke: [100, 76], ahui: [72, 54], xiaoli: [54, 88], buding: [74, 206] };
+const GIFT_AT = { tuanzi: { x: 186, y: 353 }, dafu: { x: 184, y: 441 }, keke: { x: 186, y: 702, front: 1 }, ahui: { x: 306, y: 684, front: 1 }, xiaoli: { x: 553, y: 334 }, buding: { x: 548, y: 494 } };
+/* the shadow a thing throws on the floor or the wall behind it. Everything here hops, wobbles or lights up by itself, and a
+   moving thing is painted apart from the room: a multiplied shadow would have nothing under it. So this one is plain and dark. */
+const floorShade = d => path(d, { fill: '#4a2440', opacity: .22 });
+function giftArt(id, P, o = {}) {
+  const T = SHOP_DAY, K = sceneKit(P, { ink: T.ink, lw: 1.5 }), { ctx, nl, p, l, pen, sh, cel, rect, curve, ellPath, limb } = K, I = T.ink;
+  const rr = (x, y, w, h, r) => `M${r1(x + r)},${r1(y)}h${r1(w - 2 * r)}q${r},0 ${r},${r}v${r1(h - 2 * r)}q0,${r} ${-r},${r}h${r1(2 * r - w)}q${-r},0 ${-r},${-r}v${r1(2 * r - h)}q0,${-r} ${r},${-r}Z`;
+  const rod = (d, c, w, hi) => path(d, { fill: 'none', stroke: I, 'stroke-width': w + 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }) + path(d, { fill: 'none', stroke: c, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }) + (hi ? path(d, { fill: 'none', stroke: hi, 'stroke-width': r1(w * .32), 'stroke-linecap': 'round', transform: `translate(${r1(-w * .2)},${r1(-w * .22)})` }) : '');
+  const [W, H] = GIFT_BOX[id]; let s = '';
+
+  if (id === 'tuanzi') {   // a cassette recorder, well travelled: scuffed corners, a rabbit sticker, one key that is not the original
+    const reel = (x, y) => g(circ(x, y, 5.4, { fill: '#fffaf0', stroke: I, 'stroke-width': 1 }) + path([0, 1, 2].map(i => { const a = i * 2.094; return `M${r1(x + Math.cos(a) * 2)},${r1(y + Math.sin(a) * 2)}L${r1(x + Math.cos(a) * 4.6)},${r1(y + Math.sin(a) * 4.6)}`; }).join(''), { stroke: I, 'stroke-width': 1.5 }) + circ(x, y, 1.7, { fill: T.ink }), { class: 'reel', style: `transform-origin:${x}px ${y}px` });
+    s += floorShade(ellPath(49, 69, 43, 3)) + rod('M72,24L87,5', T.ironHi, 1.4) + p(disc(87.4, 4.4, 2.2), T.brass, 1) + rod('M20,25V16Q20,11 25,11H63Q68,11 68,16V25', T.iron, 3.6, T.ironHi);
+    s += cel(rr(5, 23, 82, 45, 6), '#8fb0ad', nl(rr(5, 23, 82, 45, 6) + rr(8, 25.4, 79, 45, 5), '#c4d9d3', { 'fill-rule': 'evenodd' }) + nl(rect(5, 23, 82, 10), T.red) + nl(rect(5, 23, 82, 2.4), T.redHi) + l('M5,33.4H87', 1.1, .8) + sh('M66,20H92V72H74Q80,46 66,20Z', .1) + sh(rect(5, 63, 82, 8), .1), 1.6);
+    // keys: rewind, stop, play (pressed), forward, and a red one from another machine
+    s += [38, 46, 54, 62, 70].map((x, i) => p(rr(x, i === 2 ? 24.4 : 22, 6.6, i === 2 ? 5 : 7.4, 1.2), i === 4 ? T.mustard : '#fffaf0', 1)).join('') + l('M40,26.4h2.6M56.4,26.4l2.4,1.4l-2.4,1.4z', .9, .8);
+    s += p(ellPath(23.5, 50, 14, 14), '#5f6f75', 1.4) + path(ellPath(23.5, 50, 12, 12), { fill: 'none', stroke: T.brass, 'stroke-width': 1.6 }) + nl([[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5], [3.6, 3.6], [-3.6, 3.6], [3.6, -3.6], [-3.6, -3.6], [9, 0], [-9, 0], [0, 9], [0, -9], [6.4, 6.4], [-6.4, 6.4], [6.4, -6.4], [-6.4, -6.4]].map(([x, y]) => disc(23.5 + x, 50 + y, 1.15)).join(''), '#2f3a42') + pen('M13,44q3,-6 9,-7', 1.6, .7, '#b9c8c8');
+    s += cel(rr(42, 38, 41, 21, 2.6), '#46525a', nl(rr(45, 40.4, 35, 16, 1.6), T.mustard) + nl(rect(45, 40.4, 35, 5), T.cream) + l('M49,42.8h14', 1, .6) + nl(rr(48, 46, 29, 9, 4.4), '#5a4038') + nl('M44,58L58,38h7L51,58z', '#ffffff', { opacity: .16 }), 1.3) + reel(54.5, 50.4) + reel(70.5, 50.4) + nl('M61,48.6h3.2v3.6h-3.2z', '#8a6a58');
+    s += p('M37,64.6l1.2,-2.6M78.6,62.4h-20M78.6,65h-14', 'none', 1) + p(rr(76, 60.8, 5, 4.4, 1.4), T.brass, .9);
+    // the rabbit is a sticker, a bit crooked
+    s += g(p('M-5,4C-7,0 -5,-3.4 -2.6,-3.6C-4.4,-9 -3,-11 -1.6,-10.6S0,-7 -.2,-4C.6,-4 .8,-4 1.4,-3.8C2,-8.6 3.6,-10.8 4.8,-10S4.8,-5.6 3.4,-3.2C5.8,-2 6.2,1.2 5,4Q0,6.6 -5,4Z', '#ffffff', 1) + nl(disc(-1.8, 1, .8) + disc(2.4, 1, .8), I) + nl(disc(-3.2, 2.6, 1) + disc(3.8, 2.6, 1), '#f2a6b4'), { transform: 'translate(12.6,32.4) rotate(-14) scale(.86)' });
+  } else if (id === 'dafu') {   // the children's drawing, stuck to the panelling with tape
+    const d = curve([[9, 9, 1], [50, 7.6], [90, 8.4, 1], [91.4, 40], [90.6, 72, 1], [50, 73.6], [8, 72.4, 1], [7.4, 40]]);
+    s += floorShade(curve([[12, 13, 1], [92, 12, 1], [94.6, 77, 1], [11, 77.4, 1]])) + cel(d, '#fffdf6', (o.inner || '') + sh('M78,74L92,60V76H76Z', .1), 1.3) + p('M90.6,72L79,73.2Q86,69 90.8,60.4Z', '#efe6d2', 1.1);
+    for (const [x, y, a, c] of [[12, 9, -38, '#f3d98a'], [88, 8.6, 34, '#e9b9b0'], [9, 71, 36, '#bfd8d2']]) s += g(cel('M-9,-3.6L-7.6,-2.4L-9,-1L-7.6,.6L-9,2L-7.8,3.6H8L9,2L7.8,.6L9,-1L7.6,-2.4L9,-3.6Z', c, nl('M-9,-3.6h18v1.6h-18z', '#ffffff', { opacity: .5 }), .9), { transform: `translate(${x},${y}) rotate(${a})`, opacity: .92 });
+  } else if (id === 'keke') {   // an elm stool: wedged tenons show in the seat, the paw on the apron is a little crooked
+    const seat = curve([[7, 20, 1], [13, 9], [30, 6, 1], [84, 6, 1], [92, 9], [95, 20, 1], [92, 24], [84, 26, 1], [16, 26, 1], [9, 24]]);
+    const leg = (x0, y0, x1, w, back) => cel(`M${x0 - w},${y0}L${x1 - w * .8},71Q${x1},73.6 ${x1 + w * .8},71L${x0 + w},${y0}Z`, back ? T.woodSh : T.wood, (back ? '' : nl(`M${x0 - w},${y0}L${x1 - w * .8},72h${w * .7}L${x0 - w * .2},${y0}Z`, T.woodHi) + sh(`M${x0 + w * .3},${y0}L${x1 + w * .2},74h${w * 2}L${x0 + w * 2},${y0}Z`, .12)), 1.4);
+    s += floorShade(ellPath(54, 71, 45, 5)) + leg(30, 24, 23, 4, 1) + leg(74, 24, 80, 4, 1) + p('M27,54H77V59H26.4Z', T.woodSh, 1.2) + leg(17, 24, 8, 5) + leg(86, 24, 92, 5) + cel('M13,24H89L87,42Q50,37 15,42Z', T.wood, nl('M13,24H89V27H13Z', T.woodSh, { opacity: .5 }) + pen('M19,33q9,-2 17,-2M64,32q10,0 19,3M20,38q8,-2 14,-2', 1, .45), 1.4);
+    s += g(g(pawMark(0, 0, 4.4, '#e2b88c'), { transform: 'translate(.9,1.1)' }) + pawMark(0, 0, 4.4, '#5a3423'), { transform: 'translate(50,34.4) rotate(19)' });
+    let gr = ''; for (const [x, y, w] of [[22, 11, 26], [16, 15, 34], [58, 10, 22], [56, 17, 30], [20, 20, 22], [50, 22, 34]]) gr += `M${x},${y}q${w / 2},${(x % 3) - 1.4} ${w},0`;
+    s += cel(seat, T.woodHi, nl(curve([[8, 17], [14, 9], [30, 7], [80, 7], [70, 10], [30, 11], [14, 15]]), '#d6a67c', { opacity: .9 }) + pen(gr, 1.1, .5, T.woodSh) + pen('M66,13q6,-3 11,0q-5,3 -11,0zM62,13q10,-7 20,0q-9,7 -20,0', .9, .6, T.woodSh) + sh('M70,4H99V28H84Q88,16 70,4Z', .1) + nl('M7,20.6Q9,24 16,26.4H84Q92,25 95,20.6L94,27H8Z', T.wood), 1.6);
+    s += [[21, 12.6], [77, 12.6], [20, 19.6], [81, 19.6]].map(([x, y]) => p(ellPath(x, y, 3.6, 1.9), T.wood, .9) + l(`M${x - 2.6},${y - .8}l5.2,1.6`, 1.2, .9, T.creamHi)).join('');
+  } else if (id === 'ahui') {   // a basket of wool, needles stuck in it, a few finished tags over the edge
+    const ball = (x, y, r, c, hi, a) => g(cel(ellPath(0, 0, r, r), c, path(`M${-r},${-r * .2}Q0,${-r * 1.3} ${r},${-r * .1}M${-r},${r * .3}Q0,${-r * .8} ${r},${r * .4}M${-r * .9},${r * .7}Q0,${-r * .2} ${r * .9},${r * .8}`, { fill: 'none', stroke: hi, 'stroke-width': 1.5 }) + path(`M${-r * .7},${-r * .8}Q${-r * .1},0 ${-r * .5},${r}M${-r * .1},${-r}Q${r * .5},0 ${r * .1},${r}`, { fill: 'none', stroke: darken(c, .28), 'stroke-width': 1.1, opacity: .8 }) + sh(`M${r * .1},${-r * 1.2}Q${r * .7},${r * .2} ${-r * .4},${r * 1.2}H${r * 1.4}V${-r * 1.2}Z`, .12), 1.4), { transform: `translate(${x},${y}) rotate(${a})` });
+    const tag = (x, y, a, k) => g(woolTag(k, ctx), { transform: `translate(${x},${y}) rotate(${a}) scale(.62)` });
+    s += floorShade(ellPath(38, 50, 30, 3.6)) + rod('M44,22L60,4', T.woodHi, 1.8, '#e8c79c') + p(disc(60.6, 3.4, 2.5), T.red, 1) + rod('M36,20L45,2', T.woodHi, 1.8, '#e8c79c') + p(disc(45.4, 1.9 + 1, 2.5), T.red, 1);
+    s += ball(22, 21, 11.5, T.navy, '#7f95bd', 12) + ball(50, 22, 11, T.mustard, '#f3d796', -30) + ball(35.5, 17, 12, T.red, '#dd8a86', 40);
+    let wk = ''; for (let v = 28, i = 0; v < 52; v += 6.4, i++) for (let u = 5 + (i % 2) * 5; u < 66; u += 10) wk += `M${u},${v}q2.5,-3.4 5,0`;
+    s += cel('M8,26H64L58,48Q36,53.4 14,48Z', T.wicker[0], path(wk, { fill: 'none', stroke: T.wicker[1], 'stroke-width': 1.5, 'stroke-linecap': 'round' }) + nl('M8,26h7l5,24h-6z', '#ecd09c', { opacity: .5 }) + sh('M46,24H70V54H40Q52,40 46,24Z', .12), 1.5) + rod('M7,26.4Q36,29.6 65,26.4', T.wicker[0], 4, T.brassHi);
+    s += tag(15, 36, -12, 'yes') + tag(30, 39, 7, 'so') + path('M58,27Q68,34 62,44T70,50', { fill: 'none', stroke: I, 'stroke-width': 3.2, 'stroke-linecap': 'round' }) + path('M58,27Q68,34 62,44T70,50', { fill: 'none', stroke: T.red, 'stroke-width': 1.7, 'stroke-linecap': 'round' });
+  } else if (id === 'xiaoli') {   // a hand-sewn booklet on a ribbon, full of slips of paper
+    let b = path('M23,2C15,9 15,18 21,26M23,2C31,9 31,18 25,26', { fill: 'none', stroke: I, 'stroke-width': 4 }) + path('M23,2C15,9 15,18 21,26M23,2C31,9 31,18 25,26', { fill: 'none', stroke: T.red, 'stroke-width': 2.2 });
+    b += g(floorShade(rect(8, 30, 36, 54)) + p('M39,27l3.4,2V79l-3.4,2z', '#fffaf0', 1.1) + l('M40.4,29v50M41.4,30v48', .7, .5) + p('M40,34h6v5h-6zM40,46h5v4h-5z', T.mustard, .9) + p('M40,57h6.4v5h-6.4z', '#e9b9b0', .9)
+      + cel(rr(3, 26, 37, 55, 2.4), T.green, nl(rect(3, 26, 2.6, 55), '#93ad93') + nl(rect(7, 26, 1.6, 55), '#4a6650', { opacity: .7 }) + nl('M40,26h-9l9,9zM40,81h-9l9,-9z', T.brass) + l('M31,26l9,9M31,81l9,-9', 1, .7) + sh('M28,24H44V84H34Q38,54 28,24Z', .1) + pen('M12,31h12M12,77h14', 1, .4, '#93ad93'), 1.6)
+      + p(rr(10.6, 38, 22, 24, 1.6), '#fffaf0', 1.1) + path(rr(12.4, 39.8, 18.4, 20.4, 1), { fill: 'none', stroke: T.red, 'stroke-width': .8 }) + p('M16,55C15,49 17,44.6 18.6,44.6S21,48 21.6,50.4C22.2,48 23.4,44.6 25.2,44.6S28,49 27,55Z', '#d9a877', 1.1) + nl('M17.4,53C17,50 17.8,47.4 18.7,47.4S20,49.6 20.2,52ZM23,52C23.2,49.6 24,47.4 24.8,47.4S26.2,50 25.6,53Z', '#f3cdb4') + path('M15,57.4q6.6,2 13.4,0', { fill: 'none', stroke: I, 'stroke-width': 1, 'stroke-linecap': 'round' })
+      + rod('M3,30Q-1,44 5,55', '#d9cdb8', .9) + g(cel('M-1.8,0h3.6v15l-1.8,4l-1.8,-4z', T.mustard, nl('M-1.8,0h1.2v15h-1.2z', T.brassHi) + nl('M-1.8,15h3.6l-1.8,4z', '#f1dcc0'), 1), { transform: 'translate(5.6,55) rotate(9)' }), { transform: 'rotate(4 23 26)' });
+    s += g(b, { transform: 'translate(4,0)' });
+  } else if (id === 'buding') {   // a cat teaser in a brass stand: feathers, a bell and, as if by accident, a pink bow
+    s += floorShade(ellPath(26, 201, 21, 4)) + p(ellPath(21, 160, 12, 2.8), T.brassSh, 1.3) + rod('M21,190L45,14', T.woodHi, 3, '#e8c79c') + path('M25.6,156.4L28.6,134.4', { stroke: T.red, 'stroke-width': 3 }) + l('M24.3,156.2l3,.4M26.8,134l3.4,.6', 1.1, .9)
+      + cel('M9,160Q21,165 33,160L30,199Q21,203 12,199Z', T.brass, nl('M9,160Q12,162 16,162.8L16,201Q13,200.6 12,199Z', T.brassHi) + sh('M25,158H36V204H22Q29,182 25,158Z', .13) + l('M9.6,167Q21,171.6 32.4,167M11.8,193Q21,197 30.4,193', 1, .6), 1.5);
+    const feather = (x, y, a, c, hi, k) => g(cel('M0,0C-7,8 -7,22 0,34C7,22 7,8 0,0Z', c, nl('M0,0C-7,8 -7,22 0,34L0,0Z', hi, { opacity: .7 }) + l('M0,0V32M0,9l-4,5M0,9l4,5M0,16l-4.6,5M0,16l4.6,5M0,23l-3,4M0,23l3,4', .8, .5), 1.2), { transform: `translate(${x},${y}) rotate(${a}) scale(${k})` });
+    s += g(path('M45,14Q56,30 47,52T50,82', { fill: 'none', stroke: I, 'stroke-width': 1.5 }) + feather(50, 88, 26, '#7fb0a8', '#b6d6cf', .84) + feather(50, 88, -24, T.mustard, '#f3d796', .84) + feather(50, 88, 1, T.red, '#dd8a86', 1)
+      + p('M50,86C44,79 37,80 39,86S46,91 50,87C54,91 61,92 61,86S56,79 50,86Z', '#f2a6b4', 1.2) + p(disc(50, 86.6, 2.4), '#e98a9c', 1) + p(disc(50, 95, 4), T.brass, 1.1) + l('M47,95.6h6M50,96v2', .9, .9) + nl(disc(48.6, 93.6, 1.1), T.brassHi), { class: 'lure', style: 'transform-origin:45px 14px' });
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs>${ctx.defsMarkup()}</defs>${s}</svg>`;
+}
+/* a knitted square on a loop: heart for liked, dash for no opinion, cross for no. Drawn round (0, 0), about 22 units wide */
+const WOOL = { yes: ['#b8434c', '#de8a86'], so: ['#d9a441', '#f3d796'], no: ['#4f6a97', '#9db2d6'] };
+function woolTag(kind, ctx) {
+  const [c, hi] = WOOL[kind], I = '#4a2e26', d = 'M-10,-9Q0,-10.6 10,-9Q11.2,0 10,9.6Q0,11 -10,9.6Q-11.2,0 -10,-9Z';
+  let k = ''; for (let y = -7; y < 9; y += 3.6) for (let x = -8.6; x < 9; x += 3.5) k += `M${r1(x - 1.4)},${r1(y - 1)}L${r1(x)},${r1(y + 1)}L${r1(x + 1.4)},${r1(y - 1)}`;
+  const mark = { yes: 'M0,6.4C-6,2.4 -6.6,-.6 -6.2,-2.6C-5.6,-5 -2.2,-5.4 0,-2.2C2.2,-5.4 5.6,-5 6.2,-2.6C6.6,-.6 6,2.4 0,6.4Z', so: 'M-5.6,-1.4h11.2v3.4h-11.2z', no: 'M-5.4,-3.4l2,-2l3.4,3.4l3.4,-3.4l2,2l-3.4,3.4l3.4,3.4l-2,2l-3.4,-3.4l-3.4,3.4l-2,-2l3.4,-3.4z' }[kind];
+  return path('M0,-9C-5,-14 -3,-19 0,-19S5,-14 0,-9', { fill: 'none', stroke: I, 'stroke-width': 3 }) + path('M0,-9C-5,-14 -3,-19 0,-19S5,-14 0,-9', { fill: 'none', stroke: hi, 'stroke-width': 1.4 })
+    + path(d, { fill: c, stroke: I, 'stroke-width': 1.8, 'stroke-linejoin': 'round' }) + path(k, { fill: 'none', stroke: hi, 'stroke-width': .9, opacity: .55 }) + path(mark, { fill: '#fffaf0', stroke: I, 'stroke-width': 1, 'stroke-linejoin': 'round' });
+}
+/* ---------- the children's drawing: whoever was in the shop last, in wax crayon ----------
+   v: { species, main (fur), wear }, how: 'green' | 'tail' | 'grin' | 'shoes' | 'me'. Drawn on 240 x 186; colours are the
+   nearest of twelve crayons, everything is coloured in with one wobbly zigzag, and the outline goes round twice */
+const CRAYONS = { red: '#d9473f', orange: '#ee8a3a', yellow: '#f2c53d', lime: '#8cc152', green: '#3f8f57', sky: '#6db7dc', blue: '#3d62b0', violet: '#8762b8', pink: '#ee8fb0', brown: '#99643c', tan: '#d9ac74', grey: '#9a9aa6', black: '#3a3540' };
+function crayonOf(hex) {
+  const [h, s, l] = toHsl(hex), C = CRAYONS; if (l > .9 || (l > .8 && s < .35)) return '';
+  if (l < .17 || (s < .16 && l < .42)) return s > .3 && h > 200 && h < 260 ? C.blue : C.black; if (s < .16) return C.grey;
+  if (h < 14 || h >= 338) return l > .68 ? C.pink : s < .5 && l < .4 ? C.brown : C.red; if (h < 46) return l > .62 ? C.tan : s > .7 && l > .5 ? C.orange : C.brown;
+  if (h < 66) return s < .45 ? C.tan : C.yellow; if (h < 100) return C.lime; if (h < 170) return C.green; if (h < 205) return C.sky; if (h < 262) return l > .6 ? C.sky : C.blue; return h < 305 ? C.violet : C.pink;
+}
+function kidArt(P, v, how) {
+  const ctx = makeCtx(P), r = rng({ green: 5, tail: 8, grin: 3, shoes: 14, me: 21 }[how] || 2), w = v.wear || {}, C = CRAYONS, ink = { green: C.black, tail: C.brown, grin: C.black, shoes: C.violet, me: C.black }[how];
+  const j = a => (r() - .5) * a, colour = slot => w[slot] ? crayonOf(itemOf(slot, w[slot]).c1 || '#ffffff') : '';
+  const stroke = (d, c, k, op = .92) => path(d, { fill: 'none', stroke: c, 'stroke-width': k, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: op });
+  const oval = (x, y, a, b, n = 12) => Array.from({ length: n }, (_, i) => { const t = i / n * 6.2832; return [x + Math.cos(t) * a, y + Math.sin(t) * b]; });
+  /* one zigzag across the shape, a little over the edge here and there */
+  const fill = (pts, c, a = -.5, gap = 4.6) => { if (!c) return ''; const co = Math.cos(a), si = Math.sin(a), Q = pts.map(([x, y]) => [x * co + y * si, -x * si + y * co]), y0 = Math.min(...Q.map(q => q[1])), y1 = Math.max(...Q.map(q => q[1])), out = []; let k = 0;
+    for (let y = y0 + gap * .5; y < y1; y += gap * (.8 + r() * .35), k++) { const X = []; Q.forEach((p, i) => { const q = Q[(i + 1) % Q.length]; if (p[1] <= y !== q[1] <= y) X.push(p[0] + (y - p[1]) / (q[1] - p[1]) * (q[0] - p[0])); }); if (X.length < 2) continue; const m = Math.min(...X) - 1 + j(4), n = Math.max(...X) + 1 + j(4), row = k % 2 ? [[n, y], [m, y + gap * .4]] : [[m, y], [n, y + gap * .4]]; out.push(...row); }
+    return stroke('M' + out.map(([x, y]) => `${r1(x * co - y * si)},${r1(x * si + y * co)}`).join('L'), c, gap * .98, .86); };
+  const outline = (pts, c = ink, k = 2.5, closed = true) => [0, 1].map(i => stroke(smooth(pts.map(([x, y]) => [x + j(i ? 2.6 : 1.4), y + j(i ? 2.6 : 1.4)]), closed), c, i ? k * .7 : k, i ? .6 : .92)).join('');
+  const shape = (pts, c, a, gap) => path(smooth(pts), { fill: '#fffdf6' }) + fill(pts, c, a, gap) + outline(pts);
+  const line = (pts, c = ink, k = 2.6) => outline(pts, c, k, false);
+  const sp = v.species, fam = FAMILY_EARS[sp], fur = crayonOf(v.main || '#d9a877') || '', me = how === 'me', X = me ? 86 : how === 'tail' ? 104 : 118, H = { x: X, y: 66, r: 31 }; let s = '';
+  // the sun in its corner, grass, a flower
+  s += fill(oval(222, 14, 24, 23), C.yellow, .4, 5.4) + outline(oval(222, 14, 25, 24), C.orange, 2.4) + [2.35, 2.75, 3.15, 1.95, 1.55].map(a => line([[222 + Math.cos(a) * 32, 14 + Math.sin(a) * 31], [222 + Math.cos(a) * 46, 14 + Math.sin(a) * 45]], C.orange, 2.8)).join('');
+  s += stroke('M4,176' + Array.from({ length: 34 }, (_, i) => `L${r1(4 + i * 7)},${r1((i % 2 ? 168 : 180) + j(5))}`).join(''), C.lime, 4.4, .85) + stroke('M6,180' + Array.from({ length: 20 }, (_, i) => `L${r1(10 + i * 12)},${r1((i % 2 ? 173 : 184) + j(4))}`).join(''), C.green, 3, .7);
+  { const fx = me ? 22 : 30; s += line([[fx, 172], [fx + 1, 152], [fx, 138]], C.green, 3) + fill(oval(fx, 130, 11, 11), C.pink, .2, 4) + outline(oval(fx, 130, 11.6, 11.4, 9), C.red, 2.2) + fill(oval(fx, 130, 4, 4), C.yellow, 0, 3); }
+  // tail (one child ran out of paper and put it next to the sun)
+  const tail = (x, y, k) => { const P1 = { dog: () => shape([[x, y], [x + 16 * k, y - 12], [x + 34 * k, y - 34], [x + 44 * k, y - 26], [x + 38 * k, y - 4], [x + 20 * k, y + 8]], fur, .6), feline: () => line([[x, y], [x + 22 * k, y - 2], [x + 30 * k, y - 22], [x + 24 * k, y - 40]], fur || ink, 7) + (sp === 'tiger' ? [[14, -3], [27, -10], [29, -24]].map(([a, b]) => line([[x + (a - 4) * k, y + b - 4], [x + (a + 4) * k, y + b + 4]], C.black, 2.4)).join('') : ''), round: () => shape(oval(x + 8 * k, y, 9, 9, 8), sp === 'bunny' ? '' : fur, .3, 4) }; return P1[fam === 'dog' ? 'dog' : fam === 'feline' ? 'feline' : 'round'](); };
+  if (how === 'tail') s += tail(166, 62, 1); else s += tail(X + 18, 136, 1);
+  if (w.back) { const c = colour('back') || C.sky, wing = /angel|devil|fairy/.test(w.back.id); if (wing) for (const k of [-1, 1]) s += shape([[X + k * 12, 104], [X + k * 34, 84], [X + k * 50, 92], [X + k * 42, 114], [X + k * 18, 124]], c, .5 * k); else if (w.back.id === 'guitar') s += shape(oval(X - 30, 128, 14, 17, 10), C.brown, .3) + line([[X - 22, 114], [X + 2, 84], [X + 30, 66]], C.brown, 6); else if (w.back.id === 'cape') s += shape([[X - 16, 98], [X + 16, 98], [X + 42, 156], [X, 164], [X - 42, 156]], c, .3, 5.4); else s += shape([[X - 24, 102], [X + 24, 102], [X + 28, 132], [X - 28, 132]], c, .2); }
+  // legs, trousers or a skirt
+  const skirt = w.dress && w.dress.id !== 'boiler' || w.bottom && /pleated|aline|tutu|denimskirt|maxipleat/.test(w.bottom.id), long = w.dress ? !/lolita|magical|pinafore|sailordress|sundress/.test(w.dress.id) : w.bottom && /maxipleat/.test(w.bottom.id), low = how === 'green' ? C.lime : w.dress ? colour('dress') : colour('bottom');
+  for (const k of [-1, 1]) s += line([[X + k * 11, 138], [X + k * 13, 168]], fur || ink, 6);
+  if (skirt) s += shape([[X - 15, 122], [X + 15, 122], [X + (long ? 30 : 34), long ? 162 : 148], [X, long ? 166 : 152], [X - (long ? 30 : 34), long ? 162 : 148]], low, .9, 5.2);
+  else if (w.bottom || w.dress) { const sh2 = w.bottom && /short|bermuda/.test(w.bottom.id); for (const k of [-1, 1]) s += shape([[X + k * 1, 126], [X + k * 19, 126], [X + k * 21, sh2 ? 146 : 164], [X + k * 5, sh2 ? 147 : 165]], low, .1 + k * .1, 5); }
+  if (how !== 'shoes') for (const k of [-1, 1]) s += shape([[X + k * 5, 164], [X + k * 16, 162], [X + k * 29, 169], [X + k * 24, 175], [X + k * 6, 174]], colour('shoes') || C.brown, .1, 4);
+  else for (const k of [-1, 1]) s += line([[X + k * 13, 166], [X + k * 24, 170]], fur || ink, 3) + line([[X + k * 13, 167], [X + k * 21, 175]], fur || ink, 3);
+  // arms straight out, five sticks for fingers
+  const over = colour('outer') || (w.outer ? '' : null), up = over !== null ? over : w.dress ? colour('dress') : colour('top'), AY = how === 'grin' ? -20 : 4;
+  for (const k of [-1, 1]) { const hx = X + k * 50, hy = 112 + (k < 0 && how === 'tail' ? 10 : AY); s += line([[X + k * 14, 106], [X + k * 32, 107 + AY * .5], [hx, hy]], up || ink, 7) + [-.9, -.3, .3, .9].map(a => line([[hx, hy], [hx + k * Math.cos(a) * 10, hy + Math.sin(a) * 9]], fur || ink, 2.4)).join(''); }
+  s += shape([[X - 15, 94], [X + 15, 94], [X + 21, 128], [X, 131], [X - 21, 128]], up, -.7) + (over !== null ? line([[X, 96], [X + 1, 130]]) + stroke(disc(X + 5, 108, 1.3) + disc(X + 5, 119, 1.3), ink, 2) : /breton|sailor/.test((w.top || {}).id) && !w.dress ? [104, 113, 122].map(y => line([[X - 17, y], [X + 17, y + 1]], C.blue, 3)).join('') : '');
+  // head and ears
+  const ear = k => ({ dog: [[H.x + k * 27, H.y - 14], [H.x + k * 31, H.y - 48], [H.x + k * 7, H.y - 29]], feline: sp === 'tiger' ? oval(H.x + k * 24, H.y - 27, 11, 11, 8) : [[H.x + k * 28, H.y - 13], [H.x + k * 27, H.y - 44], [H.x + k * 6, H.y - 29]], long: oval(H.x + k * 13, H.y - 46, 8, 23, 9), side: oval(H.x + k * 37, H.y - 16, 13, 7, 8), round: oval(H.x + k * 25, H.y - 25, 11.5, 11.5, 8) })[fam];
+  if (sp === 'deer') for (const k of [-1, 1]) s += line([[H.x + k * 11, H.y - 28], [H.x + k * 17, H.y - 46], [H.x + k * 15, H.y - 60]], C.brown, 3.4) + line([[H.x + k * 17, H.y - 46], [H.x + k * 28, H.y - 55]], C.brown, 3.2);
+  for (const k of [-1, 1]) s += shape(ear(k), sp === 'bunny' ? '' : fur, .5 * k, 4.2) + (fam === 'long' ? fill(oval(H.x + k * 13, H.y - 45, 3.4, 15, 7), C.pink, 1.4, 3.4) : '');
+  s += shape(oval(H.x, H.y, H.r + 4, H.r, 14), sp === 'bunny' ? '' : fur, -.45, 5);
+  if (sp === 'tiger') s += [[-9, -28, -8, -17], [0, -30, 0, -17], [9, -28, 8, -17], [-34, -2, -23, 0], [34, -2, 23, 0]].map(([a, b, c, d]) => line([[H.x + a, H.y + b], [H.x + c, H.y + d]], C.black, 3)).join('');
+  if (sp === 'deer') s += [[-10, -20], [0, -24], [10, -20]].map(([a, b]) => stroke(disc(H.x + a, H.y + b, 1), '#fffdf6', 3)).join('');
+  // the face
+  s += path(smooth(oval(H.x, H.y + 13, 15, 11, 10)), { fill: '#fffdf6', opacity: .9 }) + stroke(disc(H.x, H.y + 5.5, 1.8), ink, 3.6);
+  if (how === 'grin') { const m = [[H.x - 20, H.y + 9], [H.x, H.y + 13], [H.x + 20, H.y + 9], [H.x + 12, H.y + 24], [H.x, H.y + 28], [H.x - 12, H.y + 24]]; s += shape(m, '', 0) + outline(m, C.red, 3) + [-12, -6, 0, 6, 12].map(a => line([[H.x + a, H.y + 12], [H.x + a, H.y + 25]], ink, 1.4)).join(''); }
+  else s += line([[H.x - 11, H.y + 11], [H.x, H.y + 19], [H.x + 11, H.y + 11]], C.red, 3);
+  const shades = w.glasses && !/round|horn|browline|monocle/.test(w.glasses.id), gc = shades ? colour('glasses') || C.black : ink;
+  for (const k of [-1, 1]) s += (shades ? '' : stroke(disc(H.x + k * 14, H.y - 5, 1.7), ink, 4.6)) + (w.glasses ? (shades ? shape(oval(H.x + k * 14, H.y - 5, 9.5, 8, 8), /heart/.test(w.glasses.id) ? C.pink : /star/.test(w.glasses.id) ? C.yellow : C.black, .4, 4) : outline(oval(H.x + k * 14, H.y - 5, 9.5, 9, 9), gc, 2.2)) : '') + fill(oval(H.x + k * 25, H.y + 7, 5, 4, 7), C.pink, 0, 3);
+  if (w.glasses) s += line([[H.x - 5, H.y - 6], [H.x + 5, H.y - 6]], gc, 2.4);
+  // what they wear on the head and round the neck
+  const hat = w.hat && w.hat.id, hc = colour('hat'), hy = H.y - 27, bow = (x, y, k, c) => shape([[x, y], [x - 17 * k, y - 11 * k], [x - 18 * k, y + 11 * k]], c, .4, 4.4) + shape([[x, y], [x + 17 * k, y - 11 * k], [x + 18 * k, y + 11 * k]], c, -.4, 4.4) + shape(oval(x, y, 4 * k, 4.6 * k, 7), c, 0, 3);
+  if (hat) s += hat === 'bigbow' ? bow(H.x, hy - 6, 1.15, hc || C.pink) : hat === 'crown' ? shape([[H.x - 17, hy + 2], [H.x - 19, hy - 17], [H.x - 8, hy - 8], [H.x, hy - 21], [H.x + 8, hy - 8], [H.x + 19, hy - 17], [H.x + 17, hy + 2]], C.yellow, .3) : hat === 'halo' ? outline(oval(H.x, hy - 20, 22, 7), C.yellow, 4) : hat === 'horns' ? [-1, 1].map(k => shape([[H.x + k * 8, hy], [H.x + k * 17, hy + 3], [H.x + k * 20, hy - 18]], C.red, .4)).join('') : hat === 'flowercrown' ? [-24, -12, 0, 12, 24].map((a, i) => shape(oval(H.x + a, hy + Math.abs(a) * .2, 6.6, 6.6, 7), [C.pink, C.yellow, C.red, C.sky, C.pink][i], .3, 3.6)).join('') : hat === 'witch' ? shape([[H.x - 20, hy + 1], [H.x + 4, hy - 44], [H.x + 20, hy + 1]], hc || C.violet, .3) + line([[H.x - 38, hy + 4], [H.x, hy + 1], [H.x + 38, hy + 4]], hc || C.violet, 6) : /sunhat|boater|fedora|tophat/.test(hat) ? shape([[H.x - 17, hy + 1], [H.x - 15, hy - (hat === 'tophat' ? 30 : 17)], [H.x + 15, hy - (hat === 'tophat' ? 30 : 17)], [H.x + 17, hy + 1]], hc || C.tan, .3) + line([[H.x - (hat === 'sunhat' ? 44 : 30), hy + 4], [H.x, hy + 1], [H.x + (hat === 'sunhat' ? 44 : 30), hy + 4]], hc || C.tan, 6) : hat === 'hairpin' ? line([[H.x + 8, hy - 2], [H.x + 26, hy - 12]], C.yellow, 4) + stroke(disc(H.x + 27, hy - 12, 2), C.red, 6) : shape([[H.x - 27, hy + 8], [H.x - 20, hy - 10], [H.x, hy - 16], [H.x + 20, hy - 10], [H.x + 27, hy + 8], [H.x, hy + 3]], hc, .3);
+  const nk = w.neck && w.neck.id, nc = colour('neck') || C.red; if (nk) s += /ribbon|bowtie/.test(nk) ? bow(X, 98, .6, nc) : nk === 'tie' ? shape([[X - 4, 97], [X + 4, 97], [X + 6, 120], [X, 126], [X - 6, 120]], nc, .2, 3.6) : /scarf|neckerchief/.test(nk) ? line([[X - 17, 95], [X, 100], [X + 17, 95]], nc, 8) + line([[X + 9, 99], [X + 11, 118]], nc, 7) : outline(oval(X, 100, 11, 9, 9), nk === 'pearls' ? C.grey : C.yellow, 2.6);
+  // in the hand
+  const held = w.held && w.held.id, hx = X + 50, hy2 = 112 + AY; if (held) s += held === 'balloon' ? line([[hx + 6, hy2], [hx + 12, 80], [hx + 8, 60]], ink, 2) + shape(oval(hx + 8, 44, 15, 17, 10), C.red, .4) : held === 'bouquet' ? line([[hx + 5, hy2 + 8], [hx + 7, hy2 - 10]], C.green, 3.4) + [[0, -16], [12, -14], [6, -24]].map(([a, b], i) => shape(oval(hx + a, hy2 + b, 6.4, 6.4, 7), [C.pink, C.yellow, C.red][i], .3, 3.4)).join('') : held === 'wand' ? line([[hx + 2, hy2 + 6], [hx + 14, hy2 - 22]], C.yellow, 3.4) + path(starD(hx + 16, hy2 - 28, 10), { fill: C.yellow, stroke: C.orange, 'stroke-width': 2 }) : /umbrella|racket|lantern|fan/.test(held) ? line([[hx + 4, hy2 + 14], [hx + 6, hy2 - 14]], C.brown, 3.4) + shape(oval(hx + 6, hy2 - 24, 13, 12, 9), colour('held') || C.sky, .4) : shape([[hx - 2, hy2 - 8], [hx + 18, hy2 - 9], [hx + 19, hy2 + 13], [hx - 1, hy2 + 14]], colour('held') || C.brown, .3);
+  // the artist, larger than life
+  if (me) { const Y = 74, A = 186; s += line([[A - 9, 150], [A - 10, 176]], C.pink, 7) + line([[A + 9, 150], [A + 10, 176]], C.pink, 7) + line([[A - 14, 112], [A - 34, 104], [A - 44, 88]], C.pink, 7) + line([[A + 14, 112], [A + 32, 100], [A + 40, 80]], C.pink, 7) + shape([[A - 14, 100], [A + 14, 100], [A + 34, 156], [A, 160], [A - 34, 156]], C.red, .5, 5.4) + [-1, 1].map(k => shape(oval(A + k * 26, Y - 32, 12, 12, 8), C.tan, .3)).join('') + shape(oval(A, Y, 40, 35, 14), C.tan, -.4, 5.4) + [-1, 1].map(k => stroke(disc(A + k * 14, Y - 5, 2), ink, 5) + fill(oval(A + k * 27, Y + 8, 6, 5, 7), C.pink, 0, 3.4)).join('') + line([[A - 18, Y + 9], [A, Y + 22], [A + 18, Y + 9]], C.red, 3.4) + bow(A, Y - 40, .9, C.yellow); }
+  ctx.def('wax', `<filter id="__ID__" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="2" seed="4" result="n"/><feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 -3.4 0 0 2.5" result="g"/><feComposite in="SourceGraphic" in2="g" operator="in"/></filter>`);
+  return `<defs>${ctx.defsMarkup()}</defs>` + g(s, { filter: ctx.url('wax') });
+}
+const FAMILY_EARS = { fox: 'dog', wolf: 'dog', cat: 'feline', tiger: 'feline', bunny: 'long', deer: 'side', bear: 'round' };
+/* the sheet on the wall (or, larger, in your hands) with the drawing on it */
+const kidSheet = (P, v, how) => giftArt('dafu', P, { inner: g(kidArt(P + 'k', v, how), { transform: 'translate(9.6,10) scale(.335)' }) });
+/* ---------- parcels: wrapped by whoever sent them, so the shape gives most of them away ---------- */
+const PARCEL_BOX = { ahui: [96, 74], buding: [56, 168], keke: [112, 92], tuanzi: [84, 76], xiaoli: [84, 70], dafu: [128, 50] };
+function parcelArt(id, P) {
+  const T = SHOP_DAY, K = sceneKit(P, { ink: T.ink, lw: 1.5 }), { ctx, nl, p, l, pen, sh, cel, rect, curve, ellPath } = K, I = T.ink, [W, H] = PARCEL_BOX[id], kraft = '#c99c68', kHi = '#e3be8d', kLo = '#a87b4c';
+  const rod = (d, c, w, hi) => path(d, { fill: 'none', stroke: I, 'stroke-width': w + 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }) + path(d, { fill: 'none', stroke: c, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }) + (hi ? path(d, { fill: 'none', stroke: hi, 'stroke-width': r1(w * .34), 'stroke-linecap': 'round', transform: 'translate(-.4,-.5)' }) : '');
+  const bow = (x, y, k, c, hi) => p(`M${x},${y}c${-11 * k},${-13 * k} ${-24 * k},${-8 * k} ${-18 * k},0c${3 * k},${5 * k} ${11 * k},${4 * k} ${18 * k},0c${11 * k},${-13 * k} ${24 * k},${-8 * k} ${18 * k},0c${-3 * k},${5 * k} ${-11 * k},${4 * k} ${-18 * k},0z`, c, 1.3) + nl(`M${x - 15 * k},${y - 4 * k}q${6 * k},${-5 * k} ${12 * k},${1 * k}q${-7 * k},${-1 * k} ${-12 * k},${-1 * k}zM${x + 4 * k},${y - 3 * k}q${6 * k},${-6 * k} ${11 * k},${-1 * k}q${-5 * k},0 ${-11 * k},${1 * k}z`, hi) + p(ellPath(x, y - k, 3.2 * k, 3.4 * k), hi, 1.1);
+  let s = '';
+  if (id === 'ahui') {   // soft, tied up with the end of a ball of wool
+    const d = curve([[8, 58], [5, 38], [16, 20], [34, 17], [48, 13], [66, 16], [84, 22], [91, 42], [88, 60], [70, 69], [44, 70], [20, 68]]);
+    s += floorShade(ellPath(52, 69, 43, 4)) + cel(d, kraft, nl(curve([[8, 52], [9, 36], [20, 23], [40, 19], [30, 30], [17, 40]]), kHi, { opacity: .9 }) + sh(curve([[60, 10], [74, 40], [58, 74], [98, 74], [98, 10]]), .12) + pen('M46,42Q30,30 20,27M46,42Q34,48 16,60M50,42Q66,30 78,28M50,43Q64,52 80,62M44,50Q40,60 42,68M56,50q6,10 8,17', 1.3, .55, '#8a6038') + pen('M26,36q8,4 14,5M70,36q-8,5 -14,5', 1, .5, kHi), 1.6);
+    s += rod('M6,46Q26,40 48,42T91,40M44,14Q42,30 48,42T50,70', T.red, 3, '#dd8a86') + rod('M48,42Q36,50 38,60M48,42Q60,50 64,58', T.red, 2.4, '#dd8a86') + bow(48, 41, .95, T.red, '#dd8a86');
+  } else if (id === 'buding') {   // an office carton, taped by somebody in a hurry
+    s += floorShade(ellPath(32, 164, 22, 4)) + g(p('M12,4H42V160H12Z', kraft, 1.6) + cel('M6,8H36V164H6Z', kraft, nl(rect(6, 8, 7, 156), kHi, { opacity: .85 }) + sh(rect(27, 8, 12, 158), .1) + nl(rect(6, 44, 30, 10) + rect(6, 118, 30, 10), '#e9dcc0', { opacity: .95 }) + l('M6,44h30M6,54h30M6,118h30M6,128h30', .9, .45) + pen('M10,70v30M31,74v20', 1, .4, kLo), 1.6) + p('M6,8L12,4H42L36,8Z', kHi, 1.3) + p('M36,8L42,4V160L36,164Z', kLo, 1.3) + nl('M36,44l6,-4v10l-6,4zM36,118l6,-4v10l-6,4z', '#d8c8a6')
+      + g(cel('M-9,-9H9V9H-9Z', '#f3d98a', nl('M-9,-9H9V-6H-9Z', '#e4c05e') + path('M-5,-1L5,-1.6M-5,2.4L3,2', { stroke: '#7a5442', 'stroke-width': 1.1, 'stroke-linecap': 'round' }), 1.1), { transform: 'translate(21,84) rotate(-7)' }) + pawMark(21, 146, 4, '#8a6038'), { transform: 'rotate(4 28 164)' });
+  } else if (id === 'keke') {   // nobody can wrap a stool
+    const leg = (x0, x1) => cel(`M${x0 - 7},36L${x1 - 6},82H${x1 + 6}L${x0 + 7},36Z`, kraft, nl(`M${x0 - 7},36L${x1 - 6},82h4L${x0 - 3},36Z`, kHi) + sh(`M${x0 + 2},36L${x1 + 1},84h9V36Z`, .12) + pen(`M${x0 - 5},52l9,4M${x0 - 4},66l8,-3`, 1, .5, '#8a6038'), 1.4) + p(`M${x1 - 4},82h8l1,5q-5,2 -10,0z`, T.wood, 1.2);
+    s += floorShade(ellPath(58, 87, 48, 4)) + leg(34, 28) + leg(82, 88) + leg(20, 12) + leg(94, 102) + cel(curve([[6, 26, 1], [14, 12], [36, 7], [76, 8], [98, 11], [107, 26, 1], [104, 40], [84, 45], [28, 45], [9, 40]]), kraft, nl(curve([[8, 24], [15, 13], [36, 9], [70, 10], [50, 16], [22, 20]]), kHi) + sh(curve([[78, 4], [90, 24], [82, 48], [112, 48], [112, 4]]), .12) + pen('M54,26Q36,20 20,18M54,28Q34,34 14,36M60,26Q76,18 94,18M60,28Q80,34 100,36M50,32L46,44M64,32l5,12', 1.3, .55, '#8a6038'), 1.6);
+    s += rod('M7,30Q56,24 106,30M56,7Q54,26 57,45', '#e9dcc0', 2, '#fffaf0') + bow(56, 26, .62, '#e9dcc0', '#fffaf0');
+  } else if (id === 'tuanzi') {   // a small box that was not sure one ribbon would do
+    s += floorShade(ellPath(44, 72, 36, 4)) + cel('M8,32H78V70H8Z', '#fbeef0', nl([[16, 42], [30, 56], [18, 62], [46, 44], [60, 60], [70, 44], [44, 64], [72, 64]].map(([x, y]) => starD(x, y, 3.4, .45)).join(''), '#f0b7c1') + nl(rect(8, 32, 8, 40), '#ffffff', { opacity: .8 }) + sh('M58,30H82V74H50Q64,54 58,30Z', .1), 1.6) + cel('M4,22H82V34H4Z', '#f6d3d9', nl('M4,22H82V25H4Z', '#fdeaee') + sh(rect(62, 20, 22, 16), .1) + sh(rect(4, 31, 80, 4), .08), 1.5);
+    s += p('M25,22h7V70h-7z', '#8fb0ad', 1.1) + p('M54,22h7V70h-7z', T.mustard, 1.1) + nl('M25,22h2.4V70h-2.4z', '#c4d9d3') + nl('M54,22h2.4V70h-2.4z', T.brassHi) + bow(29, 21, .78, '#8fb0ad', '#c4d9d3') + bow(58, 20, .7, T.mustard, T.brassHi) + bow(43, 17, .92, '#e98a9c', '#f7c1cb');
+  } else if (id === 'xiaoli') {   // a book in yesterday's paper, with a library pencil under the string
+    const d = 'M8,18L70,8L78,58L15,68Z'; let tx = ''; for (let i = 0; i < 7; i++) for (const [a, b] of [[.06, .44], [.52, .94]]) { const t = .1 + i * .125, P2 = (u, v) => `${r1(8 + 62 * u + 7.4 * v)},${r1(18 - 10 * u + 50 * v)}`; if (a > .5 && i > 1 && i < 5) continue; tx += `M${P2(a, t)}L${P2(b - (i % 3) * .05, t)}`; }
+    s += floorShade(ellPath(48, 67, 34, 3.4)) + p('M70,8l6,2.6l8,50l-6,-2.6z', '#cfc4b4', 1.2) + p('M15,68L78,58l6,2.6L22,70z', '#b9ad9d', 1.2) + cel(d, '#efe7d8', nl('M8,18L70,8l.6,4L8.6,22z', '#fffdf6') + path(tx, { stroke: '#8d8494', 'stroke-width': 1.5, opacity: .75 }) + p('M44.6,24.4l18,-2.9l2.3,14.8l-18,2.9z', '#bdb4c0', .8) + nl('M46.4,35.4l5,-6l4,3.6l3.4,-5.4l5,6.4l.3,2.2l-17.4,2.8z', '#8d8494') + sh('M58,4L84,4V64L62,64Z', .1), 1.6);
+    s += rod('M10.6,45Q42,36 74.6,33M37,13.4Q42,38 46,63', '#e9dcc0', 1.7, '#fffaf0') + bow(41.6, 38, .5, '#e9dcc0', '#fffaf0') + g(p('M-14,-2h24v4h-24z', T.mustard, 1) + nl('M-14,-2h24v1.3h-24z', T.brassHi) + p('M10,-2l6,2l-6,2z', '#f1dcc0', 1) + p('M-18,-2h4v4h-4z', '#e98a9c', 1), { transform: 'translate(43,52) rotate(-9)' });
+  } else {   // a rolled-up sheet; the stickers ran out before the children did
+    const sticker = (x, y, d, c, k = 1) => g(path(d, { fill: '#ffffff', stroke: '#ffffff', 'stroke-width': 3.4, 'stroke-linejoin': 'round' }) + path(d, { fill: c, stroke: I, 'stroke-width': .9, 'stroke-linejoin': 'round' }), { transform: `translate(${x},${y}) scale(${k}) rotate(${(x * 7) % 40 - 20})` });
+    s += floorShade(ellPath(66, 45, 56, 4)) + cel('M12,12H112V42H12Q4,27 12,12Z', '#8fb7c9', nl(rect(4, 12, 110, 5), '#c6dde6') + sh(rect(4, 34, 110, 10), .13) + nl('M26,12h7l-8,30h-7zM52,12h7l-8,30h-7zM78,12h7l-8,30h-7zM104,12h7l-8,30h-7z', '#a9cad8', { opacity: .8 }), 1.6) + p(ellPath(112, 27, 8, 15), '#e9f1f3', 1.5) + path(ellPath(112.6, 27, 4.6, 9.6), { fill: '#7b6a78', stroke: I, 'stroke-width': 1.1 }) + path('M112,20q3.4,4 .6,9t1.4,8', { fill: 'none', stroke: '#fffdf6', 'stroke-width': 1.6 });
+    s += sticker(24, 25, starD(0, 0, 8, .5), T.mustard) + sticker(44, 31, 'M0,7C-7,2 -7,-3 -5,-5C-3,-7 -1,-5 0,-3C1,-5 3,-7 5,-5C7,-3 7,2 0,7Z', '#e98a9c') + sticker(62, 22, disc(0, 0, 7), '#f3d98a') + path('M59.6,20.6v1.6M64.4,20.6v1.6M58.8,24.6q3.2,3 6.4,0', { fill: 'none', stroke: I, 'stroke-width': 1.2, 'stroke-linecap': 'round' }) + sticker(82, 30, 'M-7,2Q-6,-7 0,-7T7,2L4,5L0,3L-4,5Z', '#8cc152', .9) + sticker(97, 20, starD(0, 0, 6.4, .5), '#e07a5a') + sticker(74, 17, 'M0,5C-5,1 -5,-2 -3.4,-3.6C-2,-5 -.6,-3.6 0,-2C.6,-3.6 2,-5 3.4,-3.6C5,-2 5,1 0,5Z', T.red, .9);
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" aria-hidden="true"><defs>${ctx.defsMarkup()}</defs>${s}</svg>`;
+}
+
 /* ---- ware_boxes.js ---- */
 /* generated by tools/ware_boxes.py — do not edit: [x, y, width, height] of every garment on its own */
 const WARE_BOX = {
@@ -6337,6 +6616,94 @@ function bareHanger(slot, id) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.join(' ')}">${hangerArt(slot, id)}</svg>`;
 }
 
+/* ---- crate_art.js ---- */
+/* ===== crate_art.js — what the driver has on his van: nine boxes, each packed by somebody else =====
+   viewBox 0 0 170 172. The clothes stick out of the top: they are the goods themselves (wares.js), so what you see is what
+   will hang on the rail. A crate is drawn in three layers: its back and lid, the clothes, its front. */
+/* piece, middle, lower edge, scale, turn; the first ones are furthest back */
+const CRATE_LAY = {
+  gala: [['back:cape', 84, 128, .32, -4], ['hat:witch', 50, 87, .45, -15], ['hat:halo', 126, 62, .56, 14], ['face:glitter', 118, 98, .36, 9]],
+  prof: [['outer:duffle', 88, 142, .4, 5], ['held:briefcase', 38, 98, .62, -11], ['glasses:browline', 118, 68, .3, 12], ['neck:bowtie', 126, 92, .72, -8]],
+  gym: [['outer:coach', 104, 146, .43, 9], ['top:raglan', 60, 146, .43, -9], ['held:racket', 142, 116, .62, 17], ['hat:cap', 46, 60, .4, -14]],
+  lake: [['held:umbrella', 134, 150, .46, 15], ['outer:puffer', 76, 146, .44, -5], ['hat:sunhat', 56, 56, .4, -9], ['shoes:boat', 122, 92, .42, 6]],
+  wed: [['back:backbow', 88, 144, .44, 0], ['outer:waistcoat', 50, 140, .42, -11], ['hat:flowercrown', 112, 62, .46, 11], ['neck:pendant', 132, 100, .7, 8]],
+  vinyl: [['top:flannel', 74, 144, .43, -6], ['acc:crossbody', 126, 128, .4, 12], ['hat:beret', 44, 62, .36, -14], ['glasses:heart', 108, 76, .36, 9]],
+  farm: [['bottom:jeans', 122, 158, .42, 10], ['outer:chore', 72, 148, .42, -6], ['hat:sunhat', 60, 52, .4, -8], ['shoes:mocboot', 122, 96, .44, -7]],
+  dance: [['held:fan', 132, 116, .56, 20], ['outer:tang', 80, 146, .43, -4], ['neck:scarf', 38, 126, .46, -14], ['shoes:embroidered', 112, 96, .42, 7]],
+  lost: [['top:aloha', 80, 146, .45, -5], ['hat:boater', 56, 58, .42, -11], ['held:camera', 128, 96, .62, 12], ['glasses:star', 92, 88, .32, 4]],
+};
+function crateArt(id, P) {
+  const T = SHOP_DAY, I = '#4b2f27', K = sceneKit(P, { ink: I, lw: 1.7 }), { ctx, nl, p, l, pen, sh, cel, rect, curve, ellPath, blossom } = K;
+  const rod = (d, c, w, hi) => path(d, { fill: 'none', stroke: I, 'stroke-width': w + 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }) + path(d, { fill: 'none', stroke: c, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }) + (hi ? path(d, { fill: 'none', stroke: hi, 'stroke-width': r1(w * .32), 'stroke-linecap': 'round', transform: `translate(${r1(-w * .2)},${r1(-w * .22)})` }) : '');
+  const goods = CRATE_LAY[id].map(([q, cx, low, k, a]) => { const [slot, i] = q.split(':'), w = wareSVG(slot, { id: i }), W = w.w * k, H = w.h * k; return g(w.svg.replace('<svg ', `<svg x="${r1(cx - W / 2)}" y="${r1(low - H)}" width="${r1(W)}" height="${r1(H)}" `), { transform: `rotate(${a} ${cx} ${low})` }); }).join('');
+  const stencil = (d, c, x = 85, y = 128, k = 1, a = 0) => g(nl(d, c), { transform: `translate(${x},${y}) rotate(${a}) scale(${k})` });
+  let back = floorShade(ellPath(90, 162, 76, 7)), front = '';
+  /* slats nailed to corner posts */
+  const slats = (c, hi, lo, n = 3) => { let q = ''; const h = 74 / n; for (let i = 0; i < n; i++) { const y = 88 + i * h; q += cel(rect(12, y, 146, h - 3), c, nl(rect(12, y, 146, 3), hi) + pen(`M${22 + i * 9},${y + h * .5}q18,-3 40,0M${88 + i * 7},${y + h * .62}q20,2 44,-1`, 1.1, .5, lo) + sh(rect(118, y, 42, h), .1), 1.6); }
+    for (const x of [10, 144]) q += cel(rect(x, 85, 16, 76), hi, nl(rect(x, 85, 4, 76), '#ffffff', { opacity: .25 }) + (x > 100 ? sh(rect(x + 6, 85, 12, 76), .12) : ''), 1.6) + nl(Array.from({ length: n }, (_, i) => disc(x + 8, 88 + h * (i + .5) - 1, 1.7)).join(''), I); return q; };
+  if (id === 'gala') {   // a wardrobe trunk that has seen every town: lid up, brass corners, stickers
+    back += cel('M22,88L30,20H140L148,88Z', '#4c3a5c', nl('M28,88L35,26H135L142,88Z', '#8c3a49') + path([48, 66, 84, 102, 120].map(x => `M${x},26L${x + (x - 85) * .1},88`).join(''), { stroke: '#a9535f', 'stroke-width': 2 }) + sh('M20,60H150V92H20Z', .16), 1.7) + p('M22,88L23.4,76L34,78L33,88ZM148,88L146.6,76L136,78L137,88ZM30,20h12l-2,9h-11zM140,20h-12l2,9h11z', T.brass, 1.2);
+    front = cel('M12,88H158V160H12Z', '#5b4770', nl(rect(12, 88, 146, 4), '#8d78a4') + nl(rect(12, 88, 6, 72), '#75608c') + sh('M120,84H162V164H108Z', .12) + nl(rect(44, 88, 8, 74) + rect(118, 88, 8, 74), '#c9985e') + nl(rect(44, 88, 2.4, 74) + rect(118, 88, 2.4, 74), '#e6bd86'), 1.8);
+    front += p('M12,88h20q-1,17 -20,18zM158,88h-20q1,17 20,18zM12,160h20q-1,-17 -20,-18zM158,160h-20q1,-17 20,-18z', T.brass, 1.3) + nl('M13,89h16q-3,3 -16,4z', T.brassHi) + nl(disc(19, 94, 1.4) + disc(151, 94, 1.4) + disc(19, 154, 1.4) + disc(151, 154, 1.4), I) + p('M77,84h16v15q0,5 -8,5t-8,-5z', T.brass, 1.3) + nl(disc(85, 95, 2) + 'M84,95h2v5h-2z', I) + p('M8,113h6v6h-6zM8,131h6v6h-6zM156,113h6v6h-6zM156,131h6v6h-6z', T.brass, 1.1) + rod('M9,116q-9,9 0,18M161,116q9,9 0,18', '#c9985e', 3);
+    // a laughing and a crying mask
+    front += g(cel('M-13,-11Q0,-15 13,-11Q14,8 0,15Q-14,8 -13,-11Z', '#fff3dc', sh('M4,-16H18V18H-2Q10,2 4,-16Z', .12), 1.3) + path('M-8,-3q3,-4 6,0M2,-3q3,-4 6,0', { fill: 'none', stroke: I, 'stroke-width': 1.5, 'stroke-linecap': 'round' }) + nl('M-7,3Q0,6 7,3Q5,10 0,10.6Q-5,10 -7,3Z', '#9c3f45'), { transform: 'translate(74,128) rotate(-9)' }) + g(cel('M-13,-11Q0,-15 13,-11Q14,8 0,15Q-14,8 -13,-11Z', '#a9cbd3', sh('M4,-16H18V18H-2Q10,2 4,-16Z', .12), 1.3) + path('M-8,-5q3,4 6,1M2,-4q3,3 6,-1M-6,9Q0,3 6,9', { fill: 'none', stroke: I, 'stroke-width': 1.5, 'stroke-linecap': 'round' }) + nl('M-6,-1q2.6,4 0,5q-2.6,-1 0,-5z', '#4f86a8'), { transform: 'translate(98,133) rotate(11)' }) + path(starD(30, 126, 6) + starD(140, 122, 5), { fill: T.brassHi, stroke: I, 'stroke-width': 1 });
+  } else if (id === 'prof') {   // a carton that held printer paper, sums all over it in chalk
+    const c = '#c99a64', hi = '#e6c08c';
+    back += p('M14,88L30,72H146L158,88Z', '#8f6638', 1.5) + p('M14,88L2,72L22,62L30,72Z', hi, 1.5) + p('M158,88L169,70L150,62L146,72Z', '#b58450', 1.5);
+    front = cel('M14,88H158V160H14Z', c, nl(rect(14, 88, 7, 72), hi) + sh('M122,84H162V164H112Z', .11) + nl(rect(78, 88, 15, 30), '#ead9b8', { opacity: .95 }) + l('M78,88v30M93,88v30', .9, .4) + pen('M24,150h20M122,96h22', 1, .4, '#8f6638'), 1.8) + p('M14,88L6,103L74,105L80,88Z', hi, 1.5) + p('M158,88L167,102L100,105L93,88Z', c, 1.5) + sh('M14,88H158V92H14Z', .06);
+    front += path('M28,121h12M34,115v12M48,117q8,-5 7,2q-1,5 -8,9h10M64,120h9M64,125h9M28,140l4,9l7,-17h15M44,139l6,8M50,139l-6,8M62,146q5,-14 9,-1t9,-2M112,118l10,17h-20zM112,118v17', { fill: 'none', stroke: '#fffaf0', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: .92 });
+    front += g(cel('M-24,0L0,-10L24,0L0,10Z', '#3a4a6c', nl('M-24,0L0,-10L6,-7.4L-18,2.4Z', '#6a7ea4'), 1.4) + p('M-12,5.4V14Q0,20 12,14V5.4L0,10Z', '#2f3c5a', 1.4) + rod('M0,0L18,4V15', T.brass, 1.2) + p('M16,14h4l1.4,8h-6.8z', T.brass, 1), { transform: 'translate(128,140) rotate(-6) scale(.8)' }) + g(p('M-13,-2.4H11V2.4H-13Z', '#ffffff', 1.1) + sh('M-13,.4H11V2.4H-13Z', .1), { transform: 'translate(98,99) rotate(-7)' });
+  } else if (id === 'gym') {   // the ball bin of a school gym
+    const c = '#4f86b8', hi = '#8fbbe0', lo = '#35628c';
+    back += cel('M16,92V74Q16,68 22,68H148Q154,68 154,74V92Z', lo, nl('M16,74h138v4h-138z', '#2b4f73'), 1.6);
+    const ball = cel(ellPath(26, 82, 21, 21), '#d9763f', sh('M26,56H52V108H18Q40,84 26,56Z', .12) + path('M26,61v42M5,82h42M11,66Q26,80 41,66M11,98Q26,84 41,98', { fill: 'none', stroke: '#6d3420', 'stroke-width': 1.6 }) + nl('M10,72q5,-9 14,-10q-7,4 -11,11z', '#f5b083', { opacity: .9 }), 1.6);
+    let holes = ''; for (let r = 0; r < 3; r++) for (let i = 0; i < 9; i++) if (!(r === 1 && i > 2 && i < 6)) holes += rect(20 + i * 14.8, 103 + r * 18, 9.6, 11);
+    front = ball + cel('M10,88H160L154,160H16Z', c, nl(rect(10, 88, 152, 4), hi) + nl(holes, lo) + path(holes, { fill: 'none', stroke: hi, 'stroke-width': 1, transform: 'translate(-.8,-.8)', opacity: .7 }) + sh('M122,84H164V164H112Z', .12) + nl('M10,88h6l6,72h-6z', hi, { opacity: .7 }), 1.8) + cel('M6,84H164V95H6Z', c, nl(rect(6, 84, 158, 3), hi) + sh(rect(124, 84, 42, 12), .12), 1.7);
+    front += cel('M60,112H110V139H60Z', '#fffaf0', nl(rect(60, 112, 50, 3), '#ffffff'), 1.4) + g(rod('M14,-6Q24,-14 30,-6T44,-2', T.red, 1.6) + p('M-13,-4H6Q15,-4 15,4T6,12Q-1,12 -3,4H-13Z', T.brass, 1.4) + nl('M-13,-4H6v2.4H-13z', T.brassHi) + nl(ellPath(6, 4, 4, 4), I) + nl(rect(-8, -5, 5, 4), I), { transform: 'translate(82,122) scale(.92)' });
+  } else if (id === 'lake') {   // it has carried fish for years and will not let you forget it
+    back += cel('M14,92V78H156V92Z', '#6b5138', '', 1.6);
+    front = slats('#a9815a', '#cda77c', '#6b4a30');
+    front += stencil('M-26,0C-18,-13 4,-14 18,-2L30,-12Q26,0 30,12L18,2C4,14 -18,13 -26,0Z', '#2f4a5c', 86, 124, 1.06, -3) + g(circ(-15, -3, 2.4, { fill: '#cda77c' }) + path('M-7,-9q5,9 0,18M2,-6l4,3l-4,3M9,-5l4,3l-4,3', { fill: 'none', stroke: '#cda77c', 'stroke-width': 1.5 }), { transform: 'translate(86,124) rotate(-3) scale(1.06)' });
+    front += nl('M40,86q3,18 -2,26q-3,5 -5,-1q3,-12 0,-25zM48,86q1,9 4,14q3,-3 1,-14z', '#5f8a5a') + l('M40,86q3,18 -2,26q-3,5 -5,-1q3,-12 0,-25zM48,86q1,9 4,14q3,-3 1,-14z', 1.2, .8) + nl('M104,161q3,-7 6,0q0,6 -3,6t-3,-6zM60,161q2,-5 4,0q0,4 -2,4t-2,-4z', '#8fc3d6') + l('M104,161q3,-7 6,0q0,6 -3,6t-3,-6z', 1, .7);
+    // a small crab nobody has noticed yet
+    front += g(path('M-9,3l-6,4M-8,5l-4,6M9,3l6,4M8,5l4,6M-9,-1l-6,-5M9,-1l6,-5', { stroke: I, 'stroke-width': 2, 'stroke-linecap': 'round' }) + p('M-18,-6q-4,-6 1,-9q1,4 4,4q1,4 -5,5zM18,-6q4,-6 -1,-9q-1,4 -4,4q-1,4 5,5z', '#d9623f', 1.2) + cel(ellPath(0, 1, 10, 7), '#d9623f', nl(ellPath(-3, -2, 5, 3), '#f09a78'), 1.4) + circ(-3.4, -7, 2, { fill: '#fff', stroke: I, 'stroke-width': 1 }) + circ(3.4, -7, 2, { fill: '#fff', stroke: I, 'stroke-width': 1 }) + nl(disc(-3.2, -6.8, .9) + disc(3.6, -6.8, .9), I), { transform: 'translate(134,86) scale(.86)' });
+  } else if (id === 'wed') {   // white, with more ribbon than box
+    back += cel('M16,92V80H154V92Z', '#d8c7cf', '', 1.5) + p('M22,82q6,-9 12,-2t12,-3t13,3t12,-3t13,3t12,-3t13,3t12,-3t13,2t10,3v8H22z', '#ffffff', 1.2);
+    front = cel('M12,88H158V160H12Z', '#fdf6f3', nl(rect(12, 88, 8, 72), '#ffffff') + nl([[34, 104], [52, 146], [30, 134], [66, 112], [118, 108], [138, 130], [126, 148], [146, 102], [104, 150]].map(([x, y], i) => i % 2 ? disc(x, y, 2) : starD(x, y, 3.4, .4)).join(''), '#eab7bf') + sh('M122,84H162V164H112Z', .11), 1.8);
+    front += p('M78,88h14v72h-14z', T.brass, 1.2) + nl('M78,88h4v72h-4z', T.brassHi) + p('M12,117h146v12H12z', T.brass, 1.2) + nl('M12,117h146v3.4H12z', T.brassHi) + sh('M122,116h36v14h-40z', .12) + g(p('M0,0c-16,-22 -40,-12 -29,2c5,7 18,6 29,-2c16,-22 40,-12 29,2c-5,7 -18,6 -29,-2z', T.brass, 1.5) + nl('M-25,-5q9,-9 19,2q-11,-3 -19,-2zM7,-4q9,-10 18,-2q-8,0 -18,2z', T.brassHi) + p('M-3,3L-17,26l7,-1.6l4,6L2,5zM3,3L17,26l-7,-1.6l-4,6L-2,5z', T.brass, 1.3) + p(ellPath(0, 0, 5, 5.4), T.brassHi, 1.3), { transform: 'translate(85,121)' });
+    front += [[-6, 0], [7, 1]].map(([x, y]) => path(ellPath(134 + x, 146 + y, 8.6, 8.6), { fill: 'none', stroke: I, 'stroke-width': 4.6 }) + path(ellPath(134 + x, 146 + y, 8.6, 8.6), { fill: 'none', stroke: T.brass, 'stroke-width': 2.4 })).join('') + p('M125,133l-3.4,-4l2.6,-2.4h4.6l2.4,2.4l-3.2,4z', '#bfe0e6', 1);
+  } else if (id === 'vinyl') {   // a milk crate, as every record shop has; two records got left in it
+    const c = '#b8434c', hi = '#e08a86', lo = '#8a2e38';
+    back += cel('M14,92V74H156V92Z', lo, '', 1.6);
+    const rec = (x, y, r, lab) => circ(x, y, r, { fill: '#2f2a35', stroke: I, 'stroke-width': 1.6 }) + [.82, .68, .54].map(k => circ(x, y, r * k, { fill: 'none', stroke: '#6a6274', 'stroke-width': .9 })).join('') + circ(x, y, r * .36, { fill: lab, stroke: I, 'stroke-width': 1 }) + circ(x, y, 1.6, { fill: '#fffaf0' }) + path(`M${x - r * .78},${y - r * .34}A${r * .85},${r * .85} 0 0 1 ${x - r * .3},${y - r * .8}`, { fill: 'none', stroke: '#b9b0c4', 'stroke-width': 1.8, 'stroke-linecap': 'round' });
+    front = rec(30, 80, 24, T.mustard) + rec(136, 88, 21, '#8fb0ad'); let grid = ''; for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) grid += `M${23 + i * 21.4},${103 + r * 19}h17v14h-17z`;
+    const body = 'M12,88H158V160H12Z';
+    front += path(body + grid, { fill: c, 'fill-rule': 'evenodd' }) + nl(rect(12, 88, 146, 4), hi) + nl(grid.replace(/h17v14h-17z/g, 'h17v3h-17z'), lo) + path(grid, { fill: 'none', stroke: I, 'stroke-width': 1.3, 'stroke-linejoin': 'round' }) + g(path(body + grid, { fill: c, 'fill-rule': 'evenodd', opacity: 0 }) + '', {}) + path(body, { fill: 'none', stroke: I, 'stroke-width': 1.8 }) + cel('M7,84H163V97H7Z', c, nl(rect(7, 84, 156, 3.4), hi) + sh(rect(124, 84, 42, 14), .12), 1.7) + p('M68,87h34v6H68z', lo, 1.2);
+    front += g(cel('M-15,-15H15V15H-15Z', '#f3d98a', nl('M-15,-15H15V-6H-15Z', '#e07a5a') + circ(0, 4, 7, { fill: '#2f2a35' }) + circ(0, 4, 2.6, { fill: '#fffaf0' }), 1.4), { transform: 'translate(85,132) rotate(-7)' });
+  } else if (id === 'farm') {   // straw, mud, and an egg the hen would like back
+    const straw = (y, n, seed) => { const r = rng(seed); let a = '', b = ''; for (let i = 0; i < n; i++) { const x = 14 + r() * 140, w = 8 + r() * 12, t = (r() - .5) * 12, d = `M${r1(x)},${r1(y + r() * 7)}q${r1(w / 2)},${r1(-5 + t)} ${r1(w)},${r1(t)}`; if (i % 2) a += d; else b += d; } return path(a, { fill: 'none', stroke: I, 'stroke-width': 3.6, 'stroke-linecap': 'round' }) + path(a, { fill: 'none', stroke: '#e6c25e', 'stroke-width': 1.9, 'stroke-linecap': 'round' }) + path(b, { fill: 'none', stroke: '#f6df97', 'stroke-width': 1.7, 'stroke-linecap': 'round' }); };
+    back += cel('M14,92V78H156V92Z', '#7b5a3a', '', 1.6) + straw(80, 26, 4);
+    front = straw(86, 30, 9) + slats('#c08f5c', '#deb684', '#7d5836') + straw(88, 14, 21);
+    const hen = '#8b3f2c'; front += g(nl('M-22,2C-22,-7 -18,-12 -17,-18C-16,-26 -5,-26 -3,-18C-2,-12 4,-8 12,-9C20,-10 26,-16 28,-23C35,-8 30,16 8,21C-10,24 -22,14 -22,2ZM-15,-23q-3,-8 2,-7q1,-6 5,-2q5,-3 4,3q3,3 -2,6zM-17,-20l-9,3.6l9,3zM-17,-12q-4,3 -1,6q4,-1 3,-6z', hen) + nl(disc(-11, -18, 1.6), '#deb684') + path('M-6,3q8,9 20,0M-2,9q6,3 11,0M-4,22v8M5,22v8', { fill: 'none', stroke: '#deb684', 'stroke-width': 1.6, 'stroke-linecap': 'round' }), { transform: 'translate(82,126) scale(.98)' });
+    front += p('M136,86Q136,76 143,76T150,86Q150,92 143,92T136,86Z', '#fff6e8', 1.4) + nl('M139,85q0,-6 3.4,-7q-1.6,3 -1.4,8z', '#ffffff') + nl('M22,146q6,-5 13,-2t14,4q2,6 -4,8t-15,1t-8,-11zM118,150q8,-5 16,0q3,6 -4,7t-12,-7z', '#6b4a30', { opacity: .75 });
+  } else if (id === 'dance') {   // the bag every aunt owns
+    const d = 'M8,98Q10,86 22,86H148Q160,86 162,98L158,154Q157,162 148,162H22Q13,162 12,154Z';
+    let v = '', h2 = '', w2 = ''; for (let x = 14; x < 162; x += 25) { v += rect(x, 84, 9, 80); w2 += rect(x + 12, 84, 3.4, 80); } for (let y = 92; y < 162; y += 25) { h2 += rect(6, y, 160, 9); w2 += rect(6, y + 12, 160, 3.4); }
+    back += cel('M20,92Q24,72 40,72H130Q146,72 150,92Z', '#a4323c', nl('M26,92Q30,77 42,77H128Q141,77 144,92Z', '#6d2029'), 1.6) + rod('M52,88Q50,50 85,50T118,88', '#d9505a', 4, '#f0a09c');
+    front = cel(d, '#fbf3ea', nl(v, '#d9505a', { opacity: .72 }) + nl(h2, '#d9505a', { opacity: .72 }) + nl(w2, '#4f74b0', { opacity: .72 }) + nl('M8,98Q10,86 22,86h8q-9,1 -11,12l2,64h-6z', '#ffffff', { opacity: .45 }) + sh('M124,82H166V166H112Q138,124 124,82Z', .13) + pen('M20,150q10,-16 6,-34M150,150q-9,-14 -4,-30M40,158q20,-7 44,-2', 1.6, .4), 1.9);
+    front += path('M14,91Q86,97 156,91', { fill: 'none', stroke: I, 'stroke-width': 5 }) + path('M14,91Q86,97 156,91', { fill: 'none', stroke: '#e9d3a0', 'stroke-width': 2.6, 'stroke-dasharray': '2.6 1.8' }) + p('M126,92l3,9h-7z', T.brass, 1.1) + rod('M50,102Q46,142 84,142T120,102', '#d9505a', 4.4, '#f0a09c') + cel('M44,98h12v14H44zM114,98h12v14h-12z', '#d9505a', '', 1.4) + path('M46,100l8,10M54,100l-8,10M116,100l8,10M124,100l-8,10', { stroke: '#fbf3ea', 'stroke-width': 1.2 });
+  } else {   // a suitcase nobody came for: the label is gone, the lock is not what it was
+    const c = '#4f8a86', hi = '#8fc0b8', lo = '#35625f';
+    back += cel('M20,90L28,24Q29,18 36,18H134Q141,18 142,24L150,90Z', c, nl('M27,90L34,29Q35,25 39,25H131Q135,25 136,29L143,90Z', '#e6c9a8') + path('M40,30L56,88M70,30l4,58M100,30l-4,58M130,30L114,88', { stroke: '#cfa67e', 'stroke-width': 1.4 }) + sh('M18,62H152V94H18Z', .14), 1.8);
+    front = cel('M14,88H156Q162,88 162,94V154Q162,162 154,162H16Q8,162 8,154V94Q8,88 14,88Z', c, nl(rect(8, 88, 154, 4), hi) + nl(rect(8, 88, 6, 76), hi, { opacity: .7 }) + nl(rect(36, 88, 9, 76) + rect(125, 88, 9, 76), '#a5673c') + nl(rect(36, 88, 2.6, 76) + rect(125, 88, 2.6, 76), '#cf9465') + sh('M126,84H166V166H114Z', .12), 1.9) + p('M8,144h15q0,18 -8,18q-7,0 -7,-8zM162,144h-15q0,18 8,18q7,0 7,-8z', '#a5673c', 1.3);
+    front += rod('M68,98Q68,92 74,92H96Q102,92 102,98', '#a5673c', 4.4, '#cf9465') + p('M62,96h9v7h-9zM99,96h9v7h-9z', T.brass, 1.2);
+    // stickers from places, no words
+    front += g(cel(ellPath(0, 0, 14, 11), '#f3d98a', nl('M-14,3Q-6,-3 0,3T14,2V12H-14Z', '#5fa0c0') + nl('M-4,2V-7q8,1 8,8z', '#d9623f'), 1.2), { transform: 'translate(62,130) rotate(-12)' }) + g(cel('M-12,-9H12V9H-12Z', '#e98a9c', nl('M-12,9L-3,-4L3,3L7,-1L12,5V9Z', '#8a5a7a') + nl(disc(6, -4, 2.4), '#fff3dc'), 1.2), { transform: 'translate(92,138) rotate(9)' }) + g(path(starD(0, 0, 10, .55, 8), { fill: '#fffaf0', stroke: I, 'stroke-width': 1.2 }) + nl('M-6,1.6L6,-3.4L2.6,2.6L.6,1.6L-1,4.6L-1.6,1.4Z', T.red), { transform: 'translate(24,120)' });
+    front += rod('M110,90q12,3 9,16', '#c9985e', 1.6) + g(cel('M-8,-9L0,-14L8,-9V11H-8Z', '#fffaf0', nl('M-8,5H8V11H-8Z', '#d9505a') + path('M-4,-4h8M-4,0h5', { stroke: '#8a6a58', 'stroke-width': 1.4 }), 1.3) + circ(0, -9, 1.6, { fill: I }), { transform: 'translate(119,120) rotate(8)' }) + g(p('M-6,0h12v10h-12z', '#a7abb8', 1.3) + rod('M-3.6,0v-5q0,-4 4,-4t4,3', '#d3d6de', 1.8) + nl(disc(0, 4.6, 1.5), I), { transform: 'translate(85,106) rotate(13)' });
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 0 178 172" aria-hidden="true"><defs>${ctx.defsMarkup()}</defs>${back}${goods}${front}</svg>`;
+}
+
 indexItems();
 
-if (typeof module !== "undefined") module.exports = { renderCharacter, ITEMS, ITEM_INDEX, HAIRS, BACK_HAIRS, SPECIES, SPECIES_ORDER, EYE_STYLES, EXPRESSIONS, POSES, BODIES, PATTERNS, SCENES, renderScene, makeCtx, shopScene, woodTile, SHOP_DAY, SHOP_NIGHT, wareSVG, bareHanger, WARE_BOX: typeof WARE_BOX === "undefined" ? {} : WARE_BOX };
+if (typeof module !== "undefined") module.exports = { renderCharacter, ITEMS, ITEM_INDEX, HAIRS, BACK_HAIRS, SPECIES, SPECIES_ORDER, EYE_STYLES, EXPRESSIONS, POSES, BODIES, PATTERNS, SCENES, renderScene, makeCtx, shopScene, woodTile, SHOP_DAY, SHOP_NIGHT, wareSVG, bareHanger, giftArt, GIFT_BOX, GIFT_AT, woolTag, kidSheet, parcelArt, PARCEL_BOX, crateArt, CRATE_LAY, alleyScene, WARE_BOX: typeof WARE_BOX === "undefined" ? {} : WARE_BOX };
