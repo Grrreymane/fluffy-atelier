@@ -44,17 +44,20 @@ FONT=LXGWWenKai-Medium.ttf node <仓库>/tools/font.mjs
 
 ## 多语言
 
-中文、English、日本語、한국어、Español。打开时先看网址的 `?lang=`（AIWANNA 会带上），没有就看浏览器语言，都不匹配用英文。
+中文、English、日本語、한국어、Español。打开时先看网址的 `?lang=`（AIWANNA 会带上），没有就看浏览器语言，都不匹配用英文。页面右上角的地球按钮随时能换，选过就记住。
 
 - 界面文字写中文原文，用 `L('换上了「{0}」', 名字)` 显示；数据表里的 `name` / `n` / `sub` / `desc` 在启动时整体换成当前语言（`src/i18n.js`，`ui.js` 的 `localizeAll`）。
 - 改了中文就跑 `node tools/i18n.cjs check`：新句子会列成缺翻译，补进 `i18n/en.json` 等文件（键是原文的短哈希，所有语言键名一致）。
 - 译文打包进游戏；作者在 AIWANNA 上改过的译文会在线覆盖（拉 `/i18n/<slug>/<lang>.json`，失败就用自带的）。
 
-角色全部由纯 JS 生成 SVG，没有图片素材。`src/` 里按部位分文件：身体和姿势（body.js）、各物种的头（toon.js、species.js）、五官（face.js）、背景音乐（music.js）、头发（hair.js，描图数据在 hair_data.js）、衣服鞋帽（wear_*.js）、场景（scenes.js）、店面（见上面「店里」）、自由搭配的界面（ui.js、style.css、template.html）。
+角色全部由纯 JS 生成 SVG，没有图片素材。`src/` 里按部位分文件：身体和姿势（body.js）、各物种的头（toon.js、species.js）、五官（face.js）、画笔（ink.js：线条的粗细、贴边的亮边）、背景音乐（music.js）、头发（hair.js，发片数据在 hair_data.js，由 `python3 tools/hair/locks.py` 写出）、衣服鞋帽（wear_*.js）、场景（scenes.js）、店面（见上面「店里」）、自由搭配的界面（ui.js、style.css、template.html）。
 
 ## 画法约定
 
-- 线条统一深棕红色，平涂，硬边阴影；光源在左上方。
+- 光源在左上方，硬边阴影，迎光的边有一条窄亮边。
+- 线条颜色取底色自己的深色（`lineOf`），两头细中间粗，像用笔画的；轮廓粗，衣服里面的缝和褶皱细。
+- 衣服要画出它是怎么做的：领子、门襟、口袋、袖口、收边、缝线。布料的样子（灯芯绒、罗纹、绞花、皮、丹宁水洗）在 `wear_parts.js`。
+- 选衣服的小图用 `renderCharacter(st, { lite: true })`：不画缝线和亮边，缩小了看不见，画起来快一半。
 - 阴影用「正片叠底」叠浅紫色 `#D9C8E0`，深浅由 `SHADOW_GAIN` 控制。正片叠底的阴影必须和它下面的底色放在同一个组里，否则会露出一块浅紫。
 - 衣服阴影分三种：贴着轮廓的侧影、压在别的部件上的投影、褶皱。
 
@@ -69,6 +72,8 @@ FONT=LXGWWenKai-Medium.ttf node <仓库>/tools/font.mjs
 | `python3 test/shop.py` | 从第一位客人玩到最后一位：反应、心愿、犹豫、茶喝完、脱衣服、打烊、照片墙、中途刷新、坏存档、切到自由搭配再回来，最后随机乱点（加 `--quick` 跳过乱点） |
 | `python3 test/shop_layout.py` | 五种语言 × 11 种屏幕 × 6 位客人：气泡不挡耳朵、便签不挡脸和茶杯、货架上的名字不打架 |
 | `python3 test/shadow_iso.py` | 正片叠底阴影没有和底色隔开（角色、挂着的衣服、店面、六位客人） |
+| `node test/shapes.js` | 裙子收腰整齐、连身裙腰上没有台阶、亮片不掉出裙摆、握东西的手轮廓不断 |
+| `python3 test/held.py` | 手里拿的东西在每种体型上都露出一半以上，认得出是什么 |
 | `node test/front_arms.js` | 捧手 / 捧花时手肘离开身体、两只手碰到一起 |
 | `node test/tongue.js` | 吐舌头不冒到嘴线上面 |
 | `python3 test/stress.py` | 界面里连续点击 600 多次不报错 |
@@ -77,4 +82,4 @@ FONT=LXGWWenKai-Medium.ttf node <仓库>/tools/font.mjs
 | `python3 test/music_start.py` | 按 Chrome 真实的自动播放限制，点「开门」或第一次点击 / 触摸 / 按键后音乐就开始播 |
 | `python3 test/music.py` | 背景音乐离线渲染一分钟：有声音、不爆音、没有断档（顺便输出 test/out/music.wav 可以听） |
 
-`test/` 里其余脚本是出对照图用的。`tools/trace/` 是把参考发型图描成矢量的工具（工作目录用环境变量 `HAIRTRACE`、`HAIRREF` 指定），`ref/` 是画风参考图。
+`test/` 里其余脚本是出对照图用的。`tools/hair/grid.py` 给参考发型图打上格子，方便照着描点（图用环境变量 `SHEET` 指定），`ref/` 是画风参考图。

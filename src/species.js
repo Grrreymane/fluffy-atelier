@@ -130,7 +130,7 @@ function drawTorso(ctx, st, F, K, lineMask) {
   const sp = SPECIES[st.species], pal = st.fur;
   const d = S(torsoRight(K));
   const sid = ctx.shape(d);
-  let m = ell(200, 297, K.neck + 7, 8, shadowFill(.22));
+  let m = '';
   if (sp.chest || pal.moon) {
     const c = F.sub;
     if (pal.moon) m += path('M168,318Q200,346 232,318Q226,336 200,340Q174,336 168,318Z', { fill: c });
@@ -138,7 +138,9 @@ function drawTorso(ctx, st, F, K, lineMask) {
   }
   if (sp.tail === 'bear' && !pal.moon && !pal.panda) m += ell(200, 418, K.wa - 6, 50, { fill: F.sub, opacity: .9 });
   if (pal.panda) m += path(S([[200, 300], [CX + K.neck + 4, 300], [CX + K.sh + 10, 316], [CX + K.sh + 10, 360], [CX + K.ch - 6, 368], [200, 352]]), { fill: F.acc });
-  let s = g(use(sid, { fill: F.main }) + m + rimShade(ctx, d), { 'clip-path': ctx.clipUse(sid) });
+  // the head throws its shade on the neck
+  m += path(`M${CX - 40},250H${CX + 40}V284Q${CX + 22},297 ${CX + 2},298Q${CX - 16},297 ${CX - 40},282Z`, shadowFill(.2));
+  let s = g(use(sid, { fill: softFill(ctx, F.main) }) + m + rimShade(ctx, d), { 'clip-path': ctx.clipUse(sid) }) + edgeLight(d, F.main, { sw: 2.8, op: .5 });
   s += use(sid, Object.assign({ fill: 'none', stroke: F.line, 'stroke-width': 2.8, 'stroke-linejoin': 'round' }, lineMask ? { mask: lineMask } : {}));
   return s;
 }
@@ -146,21 +148,25 @@ function drawLegs(ctx, st, F, K, bare = false) {
   const sp = SPECIES[st.species];
   let s = '';
   for (const sd of [-1, 1]) {
-    const d = legPath(K, sd, {});
-    const sid = ctx.shape(d);
-    const foot = bare ? toonFoot(K, sd) : null;
+    const X = dx => CX + sd * dx, d = legPath(K, sd, {}), sid = ctx.shape(d), foot = bare ? toonFoot(K, sd) : null;
     let m = '';
-    if (sp.stripes) for (const y of [540, 572, 604, 636]) { const e = legEdgeAt(K, y); const X = dx => CX + sd * dx; m += path(`M${X(e.o + 4)},${y - 6}L${X((e.o + e.i) / 2)},${y}L${X(e.o + 4)},${y + 6}Z`, { fill: F.acc }); }
+    // stripes come in from the outer edge and run out to a point
+    if (sp.stripes) m += path([508, 540, 572, 604, 634].map((y, i) => { const e = legEdgeAt(K, y); return claw(X(e.o + 2), y - 2, X(lerp(e.o, e.i, i % 2 ? .52 : .7)), y + 3, 8.4, sd * 2.4); }).join(''), { fill: F.acc });
     if (sp.paws) m += path(sockD(K, sd, 604), { fill: F.acc });
+    // shade down the far side; in the hollow of the ankle on both
+    const e = legEdgeAt(K, 648), hollow = c => `M${X(c * 1)},634Q${X(c + (c > K.ac ? -5 : 5))},650 ${X(c + (c > K.ac ? -5.6 : 5.6))},658Q${X(c + (c > K.ac ? 1 : -1))},664 ${X(c + (c > K.ac ? 8 : -8))},666V634Z`;
+    m += path(legSide(K, sd, 446, bare ? 676 : 690, { w: 8, foot: bare }), shadowFill(.13));
     if (foot) {
-      const fid = ctx.shape(foot.d), fl = lineOf(F.foot);
-      s += use(sid, { fill: 'none', stroke: F.limbLine, 'stroke-width': 5.4, 'stroke-linejoin': 'round' }) + use(fid, { fill: 'none', stroke: fl, 'stroke-width': 5.4, 'stroke-linejoin': 'round' })
-        + g(use(sid, { fill: F.limb }) + m + rimShade(ctx, d), { 'clip-path': ctx.clipUse(sid) })
-        + g(use(fid, { fill: F.foot }) + path(`M${CX + sd * K.ac + K.aw - 8.4},640L${CX + sd * K.ac + K.aw + 30},640L${CX + sd * K.ac + K.aw + 30},720L${CX + sd * K.ac + 3},720Z`, shadowFill(.15)), { 'clip-path': ctx.clipUse(fid) })
-        + ln(foot.toes, fl, 2.1);
+      const fid = ctx.shape(foot.d), fl = lineOf(F.foot), clip = ctx.clipAll([d, foot.d]);
+      const lit = 'footlit'; ctx.def(lit, `<radialGradient id="__ID__"><stop offset="0" stop-color="${lighten(F.foot, .2)}" stop-opacity=".9"/><stop offset="1" stop-color="${lighten(F.foot, .14)}" stop-opacity="0"/></radialGradient>`);
+      s += use(sid, { fill: F.limbLine, stroke: F.limbLine, 'stroke-width': 4.8, 'stroke-linejoin': 'round', transform: 'translate(.4,.5)' }) + use(fid, { fill: fl, stroke: fl, 'stroke-width': 4.8, 'stroke-linejoin': 'round', transform: 'translate(.4,.6)' })
+        + use(sid, { fill: 'none', stroke: F.limbLine, 'stroke-width': 5.4, 'stroke-linejoin': 'round' }) + use(fid, { fill: 'none', stroke: fl, 'stroke-width': 5.4, 'stroke-linejoin': 'round' })
+        + g(use(sid, { fill: F.limb }) + use(fid, { fill: F.foot }) + (F.foot === F.limb || sp.paws ? '' : path(sockD(K, sd, 640), { fill: F.foot })) + m + path(hollow(e.o + .5) + hollow(e.i - .5), shadowFill(.1))
+          + ell(X(K.ac - 1) - 3, 690, K.aw * 1.1, 15, { fill: ctx.url(lit) }), { 'clip-path': clip })
+        + path(penStroke(foot.toes, 2.7, { a: 0, b: 9, tip: .4 }), { fill: fl });
       continue;
     }
-    s += g(use(sid, { fill: F.limb }) + m + rimShade(ctx, d), { 'clip-path': ctx.clipUse(sid) }) + use(sid, { fill: 'none', stroke: F.limbLine, 'stroke-width': 2.7, 'stroke-linejoin': 'round' });
+    s += underInk(sid, F.limbLine, 2.6) + g(use(sid, { fill: F.limb }) + m, { 'clip-path': ctx.clipUse(sid) }) + edgeLight(d, F.limb, { sw: 2.7, op: .45 }) + use(sid, { fill: 'none', stroke: F.limbLine, 'stroke-width': 2.7, 'stroke-linejoin': 'round' });
   }
   return s;
 }

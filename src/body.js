@@ -28,6 +28,8 @@ function buildGeom(st) {
     if (held.grip === 'front') { cfgL = 'front'; cfgR = 'front'; }
     else { cfgR = held.grip; if (cfgL === 'front') cfgL = 'down'; }
   }
+  // under a coat clothes lie closer (they must not show past its sides); a cape only covers the shoulders
+  const coat = st.wear && st.wear.outer && ITEM_INDEX.outer[st.wear.outer.id]; K.layered = !!coat && !coat.coversArms;
   const bulk = armBulk(st); K.bulkBody = bulk.body; K.bulkArm = bulk.sleeve; K.bulk = bulk.body + bulk.sleeve + 2;
   K.armR = armGeom(K, cfgR, 1);
   K.armL = armGeom(K, cfgL, -1);
@@ -166,9 +168,10 @@ function footPts(K, s) {
 function toonFoot(K, sd) {
   const X = dx => CX + sd * dx;
   const a = K.ac, w = K.aw;
-  const d = smooth([[X(a - w + 1), 646], [X(a - w - 4), 666], [X(a - w - 9), 684], [X(a - w - 8), 700], [X(a - w - 2), 708], [X(a + 1), 710.5], [X(a + w + 4), 708],
-    [X(a + w + 10), 699], [X(a + w + 11), 682], [X(a + w + 5), 664], [X(a + w - 1), 646]]);
-  const toes = `M${X(a - 6)},709Q${X(a - 6.5)},701 ${X(a - 5.5)},693M${X(a + 7)},709Q${X(a + 7.5)},701 ${X(a + 6.5)},693`;
+  // (the sole dips in a little between the toes, where the creases start)
+  const d = smooth([[X(a - w + 1), 646], [X(a - w - 3.4), 664], [X(a - w - 9), 681], [X(a - w - 9.4), 695], [X(a - w - 5), 706], [X(a - w + 3), 709.6], [X(a - 6.4), 708.6], [X(a + 1), 711.6], [X(a + 8), 709], [X(a + w - .5), 710.4], [X(a + w + 7.4), 707],
+    [X(a + w + 11.6), 697], [X(a + w + 11.4), 681], [X(a + w + 5), 664], [X(a + w - 1), 646]]);
+  const toes = `M${X(a - 6.4)},708.6C${X(a - 8.2)},702 ${X(a - 7.6)},694 ${X(a - 4.4)},688M${X(a + 8)},709C${X(a + 9.8)},702 ${X(a + 9)},694 ${X(a + 6)},688`;
   return { d, toes };
 }
 function drawFeet(ctx, K, col) {
@@ -197,8 +200,8 @@ function armFurWidth(K) {
 }
 /* paw outlines in the wrist frame for a right arm (x < 0 = thumb side for a fist), from the left
    wrist edge to the right one. u/v are in paw units; the first/last points are replaced by the wrist. */
-const PAW_FIST = [[-1, 0], [-1, .2, 'w'], [-.98, .52], [-1.17, 1.0], [-1.06, 1.46], [-.8, 1.72, 1], [-.6, 1.96], [-.37, 2.1], [-.13, 2.1, 1], [.13, 2.18], [.4, 2.1, 1],
-  [.66, 2.03], [.97, 1.72], [1.09, 1.2], [.98, .6], [1, .2, 'w'], [1, 0]];
+const PAW_FIST = [[-1, 0], [-1, .16, 'w'], [-1.03, .46], [-1.17, .84], [-1.18, 1.24], [-1.04, 1.58], [-.82, 1.77], [-.62, 1.8, 1], [-.5, 1.99], [-.3, 2.11], [-.09, 2.1, 1], [.15, 2.17], [.39, 2.08, 1],
+  [.6, 2.02], [.78, 1.85, 1], [.97, 1.62], [1.13, 1.18], [1.1, .72], [1.03, .38], [1, .16, 'w'], [1, 0]];
 const PAW_OPEN = [[-1, 0], [-1, .25, 'w'], [-1.15, 1.0], [-1.05, 1.75, 1], [-.62, 2.05], [-.3, 2.2, 1], [0, 2.28], [.3, 2.2, 1], [.62, 2.05], [1.05, 1.75, 1], [1.25, 1.1],
   [1.65, .55], [1.1, .25], [1, .1, 'w'], [1, 0]];
 function armShape(arm, K) {
@@ -217,7 +220,7 @@ function armShape(arm, K) {
   const W = sp[n - 1], d = { x: N[n - 1].tx, y: N[n - 1].ty }, ww = wf(1);
   const toS = (x, y) => ({ x: W.x + x * d.y + y * d.x, y: W.y - x * d.x + y * d.y });
   const open = arm.hand === 'open';
-  const U = (K.arm + 1.6) * (open ? 1.18 : 1.2);
+  const U = (K.arm + 1.6) * (open ? 1.2 : 1.26);
   const mir = arm.side < 0;
   const local = (pts) => {
     let q = pts.map(([u, v, c]) => {
@@ -232,7 +235,7 @@ function armShape(arm, K) {
   // shoulder: small round cap tucked inside the torso
   const w0 = wf(0), n0 = N[0], cap = [];
   for (let k = 1; k < 6; k++) { const a = Math.PI * k / 6; cap.push({ x: sp[0].x - n0.x * w0 * Math.cos(a) - n0.tx * w0 * Math.sin(a), y: sp[0].y - n0.y * w0 * Math.cos(a) - n0.ty * w0 * Math.sin(a) }); }
-  const d0 = smooth([...L, ...paw, ...Rt.slice().reverse(), ...cap], true);
+  const d0 = fitted([...L, ...paw, ...Rt.slice().reverse(), ...cap]);
   // paw on its own (drawn again on top of held items / in front of the head): fill and outline both run a little way up
   // the forearm along the arm's own edges, so the ink there is never half covered by the fill
   const m = L.length - 1, mr = Rt.length - 1, back = Math.min(3, m, mr);
@@ -246,16 +249,20 @@ function armShape(arm, K) {
   const pawClip = poly([[L[m - back].x, L[m - back].y], ...contour.map(grow), [Rt[mr - back].x, Rt[mr - back].y]]) + 'Z';
   // paw details in screen space
   const P = (u, v) => { const x = (mir ? -u : u) * U; const p = toS(x, v * U); return `${r1(p.x)},${r1(p.y)}`; };
-  let creases = '', pads = '';
+  let creases = '', pads = '', shade = '', lit = null;
   if (open) {
     const palm = [[-.45, .78], [0, .62], [.45, .78], [.32, 1.18], [0, 1.28], [-.32, 1.18]].map(([u, v]) => toS((mir ? -u : u) * U, v * U));
     pads = smooth(palm);
     pads = { palm: pads, toes: [[-.6, 1.62], [-.2, 1.8], [.2, 1.8], [.6, 1.62]].map(([u, v]) => toS((mir ? -u : u) * U, v * U)), r: U * .19 };
   } else {
-    const cr = (a, b) => `M${P(a[0], a[1])}Q${P((a[0] + b[0]) / 2 + .05, (a[1] + b[1]) / 2)} ${P(b[0], b[1])}`;
-    creases = cr([-.8, 1.72], [-.66, 1.22]) + cr([-.13, 2.1], [-.1, 1.56]) + cr([.4, 2.1], [.38, 1.58]);
+    // fingers curled under, the thumb lying in front of them: lines start full at the knuckles and run out up the paw
+    const at = (u, v) => toS((mir ? -u : u) * U, v * U), cr = pts => smooth(pts.map(q => at(...q)), false);
+    creases = penStroke(cr([[-.09, 2.1], [-.05, 1.82], [.03, 1.55]]), 2.3, { a: 0, b: U * .5, tip: .14 }) + penStroke(cr([[.39, 2.08], [.4, 1.82], [.37, 1.54]]), 2.3, { a: 0, b: U * .5, tip: .14 })
+      + penStroke(cr([[.78, 1.85], [.74, 1.64], [.66, 1.45]]), 2, { a: 0, b: U * .4, tip: .14 }) + penStroke(cr([[-.62, 1.8], [-.42, 1.68], [-.35, 1.4], [-.4, 1.08]]), 2.5, { a: 0, b: U * .55, tip: .14 });
+    shade = smooth([[-.4, 1.1, 1], [-.33, 1.4], [-.4, 1.68], [-.6, 1.82, 1], [-.44, 2.0], [-.2, 1.86], [-.12, 1.6], [-.2, 1.34]].map(([u, v, c]) => Object.assign(at(u, v), { c })));
+    lit = { thumb: at(-.8, 1.28), knuckles: at(.36, 1.34), a: Math.atan2(d.y, d.x) * 180 / Math.PI };
   }
-  return (arm._shape = { d: d0, sp, wf, U, L, R: Rt, creases, pads, pawFill, pawLine, pawClip });
+  return (arm._shape = { d: d0, sp, wf, U, L, R: Rt, creases, shade, lit, pads, pawFill, pawLine, pawClip });
 }
 
 /* ---------- arm & sleeve tubes ---------- */

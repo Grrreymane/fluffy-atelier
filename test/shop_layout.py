@@ -13,7 +13,8 @@ CHECK = r"""() => {
   const $ = q => document.querySelector(q), R = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
   const st = SHOP_UI.state, g = GUESTS.find(x => x.id === st.guest), out = [], bad = (what, n) => out.push([what, Math.round(n)]);
   const stage = R($('#shStage')), say = $('#shSay'), S = R(say), body = $('#shBody svg');
-  const ears = [...body.querySelectorAll('.ear')].map(R), top = Math.min(...ears.map(r => r.t));
+  // (an ear's outline: what is drawn inside it is clipped, but still counts in the box of the whole group)
+  const ears = [...body.querySelectorAll('.ear')].map(e => R([...e.querySelectorAll('use,path')].filter(q => q.getAttribute('fill') === 'none').sort((a, b) => R(b).w * R(b).h - R(a).w * R(a).h)[0] || e)), top = Math.min(...ears.map(r => r.t));
   if (top < S.b) bad('ears behind the bubble', S.b - top);
   if (S.l < stage.l - .5 || S.r > stage.r + .5) bad('bubble off the stage', Math.max(stage.l - S.l, S.r - stage.r));
   // every line this customer has

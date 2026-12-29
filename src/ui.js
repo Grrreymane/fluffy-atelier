@@ -317,14 +317,14 @@ function itemThumb(cat, id) {
     const [dx, dy, w, h] = HELD_BOX[id];
     box = `${Math.round(gp.x + dx)} ${Math.round(gp.y + dy)} ${w} ${h}`;
   }
-  return renderCharacter(st, { id: 't' + (++thumbN), viewBox: box, noAnim: true, only: C.only });
+  return renderCharacter(st, { id: 't' + (++thumbN), viewBox: box, noAnim: true, lite: true, only: C.only });
 }
 function currentItemState(slot, id) {
   if (S.wear[slot] && S.wear[slot].id === id) return clone(S.wear[slot]);
   const m = S.mem[slot] && S.mem[slot][id];
   return m ? Object.assign({ id }, clone(m)) : { id };
 }
-function headThumb(st, box = '58 -24 284 330') { return renderCharacter(st, { id: 't' + (++thumbN), viewBox: box, noAnim: true, only: HEAD_ONLY }); }
+function headThumb(st, box = '58 -24 284 330') { return renderCharacter(st, { id: 't' + (++thumbN), viewBox: box, noAnim: true, lite: true, only: HEAD_ONLY }); }
 
 /* tiles for the current category: [{id, name, key, svg(), sel}] */
 function tilesFor(cat) {
@@ -346,18 +346,18 @@ function tilesFor(cat) {
       return { id: sp, name: SPECIES[sp].name, sel: S.species === sp, key: sp + S.eyes.style + S.expr, svg: () => headThumb(thumbState(S, { species: sp, fur: clone(pal), hair: { id: 'none', color: pal.hair }, eyes: { style: S.eyes.style, color: pal.eye }, wear: {} })) };
     });
     case 'fur': return SPECIES[S.species].pals.map((p, i) => ({ id: String(i), name: p.n, sel: S.palIdx === i && sameFur(p), key: furKey + i + JSON.stringify(S.hair) + S.eyes.style + S.expr, svg: () => headThumb(thumbState(S, { fur: clone(p), hair: { id: S.hair.id, color: p.hair }, wear: {} })) }));
-    case 'body': return Object.keys(BODIES).map(b => ({ id: b, name: BODIES[b].name, sel: S.body === b, key: furKey + b + JSON.stringify(S.wear) + JSON.stringify(S.hair), svg: () => renderCharacter(thumbState(S, { body: b }), { id: 't' + (++thumbN), viewBox: '50 20 300 700', noAnim: true }) }));
-    case 'eyes': return EYE_STYLES.map(e => ({ id: e.id, name: e.name, sel: S.eyes.style === e.id, key: furKey + e.id + S.eyes.color, svg: () => renderCharacter(thumbState(S, { eyes: { style: e.id, color: S.eyes.color }, wear: {} }), { id: 't' + (++thumbN), viewBox: '124 178 152 76', noAnim: true, only: ['head', 'face'] }) }));
-    case 'expr': return EXPRESSIONS.map(e => ({ id: e.id, name: e.name, sel: S.expr === e.id, key: furKey + e.id + JSON.stringify(S.eyes), svg: () => renderCharacter(thumbState(S, { expr: e.id, wear: {} }), { id: 't' + (++thumbN), viewBox: '108 150 184 150', noAnim: true, only: ['head', 'face', 'brows'] }) }));
-    case 'hair': return HAIRS.map(h => ({ id: h.id, name: h.name, sel: S.hair.id === h.id, key: furKey + h.id + S.hair.color + JSON.stringify(S.eyes) + S.backHair.id, svg: () => renderCharacter(thumbState(S, { hair: { id: h.id, color: S.hair.color }, wear: {} }), { id: 't' + (++thumbN), viewBox: '86 36 228 210', noAnim: true, only: ['hairBack', 'ears', 'head', 'face', 'hairFront', 'brows'] }) }));
+    case 'body': return Object.keys(BODIES).map(b => ({ id: b, name: BODIES[b].name, sel: S.body === b, key: furKey + b + JSON.stringify(S.wear) + JSON.stringify(S.hair), svg: () => renderCharacter(thumbState(S, { body: b }), { id: 't' + (++thumbN), viewBox: '50 20 300 700', noAnim: true, lite: true }) }));
+    case 'eyes': return EYE_STYLES.map(e => ({ id: e.id, name: e.name, sel: S.eyes.style === e.id, key: furKey + e.id + S.eyes.color, svg: () => renderCharacter(thumbState(S, { eyes: { style: e.id, color: S.eyes.color }, wear: {} }), { id: 't' + (++thumbN), viewBox: '124 178 152 76', noAnim: true, lite: true, only: ['head', 'face'] }) }));
+    case 'expr': return EXPRESSIONS.map(e => ({ id: e.id, name: e.name, sel: S.expr === e.id, key: furKey + e.id + JSON.stringify(S.eyes), svg: () => renderCharacter(thumbState(S, { expr: e.id, wear: {} }), { id: 't' + (++thumbN), viewBox: '108 150 184 150', noAnim: true, lite: true, only: ['head', 'face', 'brows'] }) }));
+    case 'hair': return HAIRS.map(h => ({ id: h.id, name: h.name, sel: S.hair.id === h.id, key: furKey + h.id + S.hair.color + JSON.stringify(S.eyes) + S.backHair.id, svg: () => renderCharacter(thumbState(S, { hair: { id: h.id, color: S.hair.color }, wear: {} }), { id: 't' + (++thumbN), viewBox: '86 36 228 210', noAnim: true, lite: true, only: ['hairBack', 'ears', 'head', 'face', 'hairFront', 'brows'] }) }));
     case 'backHair': {
       const noFront = S.hair.id === 'none';
       return BACK_HAIRS.map(h => h.id === 'none'
         ? { id: 'none', name: h.name, none: true, sel: S.backHair.id === 'none', key: 'none' }
         : { id: h.id, name: h.name, off: noFront, sel: !noFront && S.backHair.id === h.id, key: furKey + h.id + S.hair.id + JSON.stringify(S.eyes) + (noFront ? 'off' : ''),
-            svg: () => renderCharacter(thumbState(S, { hair: { id: noFront ? 'curtain' : S.hair.id, color: S.hair.color }, backHair: { id: h.id }, wear: { top: { id: 'tee', c1: '#f6efe3' } } }), { id: 't' + (++thumbN), viewBox: '20 20 360 500', noAnim: true }) });
+            svg: () => renderCharacter(thumbState(S, { hair: { id: noFront ? 'curtain' : S.hair.id, color: S.hair.color }, backHair: { id: h.id }, wear: { top: { id: 'tee', c1: '#f6efe3' } } }), { id: 't' + (++thumbN), viewBox: '20 20 360 500', noAnim: true, lite: true }) });
     }
-    case 'pose': return POSES.map(p => ({ id: p.id, name: p.name, sel: S.pose === p.id, key: furKey + p.id + JSON.stringify(S.wear) + JSON.stringify(S.hair), svg: () => renderCharacter(Object.assign(clone(S), { pose: p.id }), { id: 't' + (++thumbN), viewBox: '20 0 360 720', noAnim: true }) }));
+    case 'pose': return POSES.map(p => ({ id: p.id, name: p.name, sel: S.pose === p.id, key: furKey + p.id + JSON.stringify(S.wear) + JSON.stringify(S.hair), svg: () => renderCharacter(Object.assign(clone(S), { pose: p.id }), { id: 't' + (++thumbN), viewBox: '20 0 360 720', noAnim: true, lite: true }) }));
     case 'bg': return SCENES.map(sc => ({ id: sc.id, name: sc.name, sel: S.bg === sc.id, key: sc.id, svg: () => renderScene(sc.id, 'tb' + (++thumbN), { noAnim: true }) }));
   }
   return [];
@@ -550,10 +550,15 @@ function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add
 /* ---------- presets ---------- */
 function openPresets() {
   const cards = PRESETS.map((p, i) => {
-    const st = Object.assign(clone(S), { wear: clone(p.wear), pose: p.pose });
-    return `<button class="preset" data-preset="${i}"><div class="pv">${renderScene(p.bg, 'pp' + i, { noAnim: true })}${renderCharacter(st, { id: 'pc' + i, noAnim: true })}</div><b>${p.name}</b><small>${p.sub}</small></button>`;
+    return `<button class="preset" data-preset="${i}"><div class="pv"></div><b>${p.name}</b><small>${p.sub}</small></button>`;
   }).join('');
   openModal(`<h2 class="m-title">${L('穿搭灵感')}</h2><p class="m-sub">${L('点一套直接换上，保留你现在的角色和毛色')}</p><div class="preset-grid">${cards}</div>`);
+  // the pictures are drawn as their cards come into view, one per frame
+  const st0 = clone(S), draw = n => { const i = +n.dataset.preset, p = PRESETS[i], st = Object.assign(clone(st0), { wear: clone(p.wear), pose: p.pose }); n.firstElementChild.innerHTML = renderScene(p.bg, 'pp' + i, { noAnim: true }) + renderCharacter(st, { id: 'pc' + i, noAnim: true, lite: true }); };
+  const nodes = [...document.querySelectorAll('#modalCard .preset')], queue = []; let busy = false;
+  const next = () => { const n = queue.shift(); if (!n || !n.isConnected) { busy = false; return; } draw(n); requestAnimationFrame(next); };
+  const want = n => { queue.push(n); if (!busy) { busy = true; next(); } };
+  if ('IntersectionObserver' in window) { const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); want(e.target); } }), { rootMargin: '200px' }); nodes.forEach(n => io.observe(n)); } else nodes.forEach(want);
   play('swish');
 }
 function applyPreset(i) {

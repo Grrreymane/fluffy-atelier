@@ -8,8 +8,8 @@ const fs = require('fs'), vm = require('vm');
 const file = process.argv[2] || __dirname + '/../dist/core.js';
 const sb = { module: {}, console };
 vm.createContext(sb);
-vm.runInContext(fs.readFileSync(file, 'utf8') + '\n;this.T = { buildGeom, visibleSleeves, itemOf, torsoHalfAt, armShape, ITEM_INDEX, BODIES, CX };', sb);
-const { buildGeom, visibleSleeves, itemOf, torsoHalfAt, armShape, ITEM_INDEX, BODIES, CX } = sb.T;
+vm.runInContext(fs.readFileSync(file, 'utf8') + '\n;this.T = { buildGeom, foreEdge, visibleSleeves, itemOf, torsoHalfAt, armShape, ITEM_INDEX, BODIES, CX };', sb);
+const { buildGeom, foreEdge, visibleSleeves, itemOf, torsoHalfAt, armShape, ITEM_INDEX, BODIES, CX } = sb.T;
 // the paw outline as a polygon (the points of its path), and the gap between two of them (0 when they overlap)
 const poly = d => { const v = d.match(/-?\d+(\.\d+)?/g).map(Number), out = []; for (let i = 0; i + 1 < v.length; i += 2) out.push([v[i], v[i + 1]]); return out; };
 const inside = (P, [x, y]) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
@@ -42,10 +42,10 @@ function clothesAtElbow(w) {
   }
   return { body, sleeve };
 }
-// 3. the upper edge of the forearm (of the outermost sleeve that reaches it, else the fur) runs straight on from the crook
+// 3. the upper edge of the forearm (of the outermost sleeve that reaches it with its cuff, else the fur) runs straight on from the crook
 function edge(arm, K, w, tag) {
   const vis = visibleSleeves(arm, K, ['top', 'dress', 'outer'].map(s => w[s] && itemOf(s, w[s])).filter(it => it && it.def.sleeve)).filter(Boolean);
-  const top = vis.filter(v => v.P.len > K.L1 + 6).pop(), A = armShape(arm, K), I = top ? top.G.I : arm.side > 0 ? A.L : A.R;
+  const top = vis.filter(v => v.P.len > K.L1 + 6).pop(), A = armShape(arm, K), I = top ? foreEdge(top) : arm.side > 0 ? A.L : A.R;
   let j = I.length - 1; while (j > 0) { const dx = I[j].x - I[j - 1].x, dy = I[j].y - I[j - 1].y; if ((dx * arm.dir.x + dy * arm.dir.y) / Math.hypot(dx, dy) < .94) break; j--; }
   const l = Math.hypot(I[I.length - 1].x - I[j].x, I[I.length - 1].y - I[j].y);
   if (l < (top && top.P.len < K.L1 + 20 ? 1 : 6.5)) fail(tag, `only ${l.toFixed(1)} of forearm edge past the crook (${arm.cfg})`);

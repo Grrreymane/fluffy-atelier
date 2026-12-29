@@ -41,7 +41,8 @@ for (const body of Object.keys(BODIES)) {
   for (const id of ['tutu']) {
     const s = svg(body, { bottom: { id } });
     const outlines = [...new Set([...s.matchAll(/\bd="(M[^"]*Z)"/g)].map(m => m[1]))].map(anchors).filter(A => { const xs = A.map(p => p[0]), ys = A.map(p => p[1]); return Math.min(...ys) > 400 && Math.max(...ys) > 480 && Math.abs(Math.min(...xs) + Math.max(...xs) - 400) < 1.5 && Math.max(...xs) > 240; });
-    const dots = [...s.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"[^>]*fill="#fff"/g)].map(m => [+m[1], +m[2], +m[3]]).filter(p => p[1] > 430 && p[1] < 640);
+    // (many small circles in one path: "M left,y a r,r …")
+    const dots = [...s.matchAll(/<path d="((?:M[\d.]+,[\d.]+a[^MZ]*Z)+)"[^>]*fill="#fff"/g)].flatMap(m => [...m[1].matchAll(/M([\d.]+),([\d.]+)a([\d.]+),/g)]).map(m => [+m[1] + +m[3], +m[2], +m[3]]).filter(p => p[1] > 430 && p[1] < 640);
     ok(dots.length > 8, `${id}/${body}: only ${dots.length} sparkles`);
     for (const [x, y, r] of dots) ok(outlines.some(P => inside(P, [x - r, y]) && inside(P, [x + r, y])), `${id}/${body}: a sparkle at ${x.toFixed(0)},${y.toFixed(0)} is off the skirt`);
   }

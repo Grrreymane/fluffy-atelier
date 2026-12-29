@@ -55,14 +55,17 @@ function mix(a, b, t) {
 /* a colour multiplied by another (正片叠底) */
 function multiplyHex(a, b) { const A = hex2rgb(a), B = hex2rgb(b); return rgb2hex(A[0] * B[0] / 255, A[1] * B[1] / 255, A[2] * B[2] / 255); }
 function hueToward(h, target, k) { const dh = ((target - h + 540) % 360) - 180; return h + dh * k; }
-/* cartoon outline: darker, slightly purple-shifted; pale colors get a soft muted line */
-const INK_LINE = '#3b1a1f';
+/* the ink a colour is outlined with: its own hue, nearly black, the way the reference does it (navy: blue-black, tan:
+   olive brown, orange and red fur: maroon). White and cream have no hue to speak of: they get the maroon of the fur */
+const INK_LINE = '#3b1a1f', LINES = new Map();
 function lineOf(hex) {
-  const [h, s, l] = toHsl(hex);
-  const chroma = s * (1 - Math.abs(2 * l - 1));
-  const l2 = l > 0.8 ? 0.58 - (l - 0.8) * 0.3 : l * 0.46;
-  const s2 = clamp(chroma * 1.25 + 0.14, 0, 0.88);
-  return mix(fromHsl(hueToward(h, 285, chroma < 0.15 ? 0.6 : 0.18), s2, Math.max(0.08, l2)), INK_LINE, .8);
+  let r = LINES.get(hex); if (r) return r;
+  const [h, s, l] = toHsl(hex), chroma = s * (1 - Math.abs(2 * l - 1));
+  const hue = h < 32 ? h * .4 : h < 48 ? h - 4 : h > 300 ? hueToward(h, 350, .4) : h;
+  const own = fromHsl(hue, clamp(.4 + chroma, .4, .74), .095 + .075 * l);
+  r = mix(own, l > .5 ? '#35110c' : '#17131f', clamp((.16 - chroma) / .12, 0, 1) * .85);
+  if (LINES.size > 3000) LINES.clear(); LINES.set(hex, r);
+  return r;
 }
 /* soft shadow tone: darker, and the deeper it is the more it leans towards violet (a faint one keeps its colour) */
 function shadeOf(hex, k = 0.18) {
@@ -102,6 +105,28 @@ function smooth(points, closed = true, t = 1) {
     d += `C${r1(c1x)},${r1(c1y)} ${r1(c2x)},${r1(c2y)} ${r1(p2.x)},${r1(p2.y)}`;
   }
   return closed ? d + 'Z' : d;
+}
+/* a closed curve through many close points (an arm, a sleeve), written with as few cubics as stay within tol of them */
+function fitted(points, tol = .1) {
+  const P = points.map(pt).filter((p, i, A) => !i || p.c || Math.abs(p.x - A[i - 1].x) + Math.abs(p.y - A[i - 1].y) > .05), n = P.length, at = i => P[(i % n + n) % n];
+  if (n < 6) return smooth(points);
+  const s0 = Math.max(0, P.findIndex(p => p.c)), dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+  // direction of travel at a point; at a corner as it is left (d > 0) or reached
+  const tan = (i, d) => { const p = at(i), a = p.c && d > 0 ? p : at(i - 1), b = p.c && d < 0 ? p : at(i + 1), l = dist(a, b) || 1; return [(b.x - a.x) / l, (b.y - a.y) / l]; };
+  const piece = (i, j) => {
+    const p = at(i), q = at(j), s = [0]; for (let k = i + 1; k <= j; k++) s.push(s[s.length - 1] + dist(at(k - 1), at(k)));
+    const L = s[s.length - 1], h = L / 3, u = tan(i, 1), v = tan(j, -1), c = [p.x + u[0] * h, p.y + u[1] * h, q.x - v[0] * h, q.y - v[1] * h]; let err = 0;
+    for (let k = 1; k < s.length - 1; k++) { const t = s[k] / L, m = 1 - t, a = m * m * m, b = 3 * m * m * t, e = 3 * m * t * t, f = t * t * t, g = at(i + k);
+      const dx = m * m * (c[0] - p.x) + 2 * m * t * (c[2] - c[0]) + t * t * (q.x - c[2]), dy = m * m * (c[1] - p.y) + 2 * m * t * (c[3] - c[1]) + t * t * (q.y - c[3]), l = Math.hypot(dx, dy) || 1;
+      err = Math.max(err, Math.abs((a * p.x + b * c[0] + e * c[2] + f * q.x - g.x) * dy - (a * p.y + b * c[1] + e * c[3] + f * q.y - g.y) * dx) / l); }
+    return { c, err };
+  };
+  let d = `M${r1(at(s0).x)},${r1(at(s0).y)}`;
+  for (let i = s0; i < s0 + n;) {
+    let j = i + 1, best = piece(i, j); while (j < s0 + n && !at(j).c) { const more = piece(i, j + 1); if (more.err > tol) break; best = more; j++; }
+    const q = at(j); d += `C${best.c.slice(0, 2).map(r1)} ${best.c.slice(2).map(r1)} ${r1(q.x)},${r1(q.y)}`; i = j;
+  }
+  return d + 'Z';
 }
 const S = (right, t) => smooth(sym(right), true, t);         // symmetric closed shape
 const poly = pts => 'M' + pts.map(p => { p = pt(p); return r1(p.x) + ',' + r1(p.y); }).join('L');
@@ -270,10 +295,18 @@ const path = (d, o = {}) => `<path d="${d}" ${attrs(o)}/>`;
 const circ = (x, y, r, o = {}) => `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r)}" ${attrs(o)}/>`;
 const ell = (x, y, rx, ry, o = {}) => `<ellipse cx="${r1(x)}" cy="${r1(y)}" rx="${r1(rx)}" ry="${r1(ry)}" ${attrs(o)}/>`;
 const g = (inner, o = {}) => `<g ${attrs(o)}>${inner}</g>`;
-/* line-art stroke */
-const ln = (d, col, w = 2, o = {}) => path(d, { fill: 'none', stroke: col, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...o });
+/* a small picture (a card in the wardrobe) leaves out what cannot be seen at its size: light along edges, the thickening
+   of the ink, thread. Set by renderCharacter while it draws one (opts.lite) */
+let LITE = false;
+/* line-art stroke. Fine lines (folds, seams, creases) are drawn with a pen that runs out thin at both ends */
+const ln = (d, col, w = 2, o = {}) => {
+  const { pen, ...at } = o;
+  if (!LITE && (pen || w <= 1.95) && !o['stroke-dasharray'] && pen !== false && (d.match(/M/gi) || []).length <= 12) { const p = penStroke(d, w * 1.12); if (p) return path(p, { fill: col, ...at }); }
+  return evenLine(d, col, w, at);
+};
+const evenLine = (d, col, w, o) => path(d, { fill: 'none', stroke: col, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...o });
 /* stitch line (dashed) */
-const stitch = (d, col, w = 1.4, o = {}) => path(d, { fill: 'none', stroke: col, 'stroke-width': w, 'stroke-dasharray': '3.2 2.6', 'stroke-linecap': 'round', ...o });
+const stitch = (d, col, w = 1.4, o = {}) => LITE ? '' : path(d, { fill: 'none', stroke: col, 'stroke-width': w, 'stroke-dasharray': '3.2 2.6', 'stroke-linecap': 'round', ...o });
 
 /* deterministic pseudo random (for sparkles etc.) */
 function rng(seed) { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }

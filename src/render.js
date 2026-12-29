@@ -9,7 +9,7 @@ const LAYERS = ['bgBack', 'tail', 'hairBack', 'hood', 'armsBack', 'legs', 'socks
   'outer', 'accTop', 'neck', 'armsFront', 'ears', 'head', 'face', 'faceDeco', 'brows', 'hairFront', 'glasses', 'hat', 'top'];
 /* the whole head (with hats/glasses) is drawn a little larger, pivoting on the chin */
 const HEAD_SCALE = 0.94, HEAD_Y = 283, HEAD_TF = `translate(200,${HEAD_Y}) scale(${HEAD_SCALE}) translate(-200,-290)`;
-const GLOVE_AT = .55;     // where the dark fur glove starts along the arm (0 = shoulder)
+const GLOVE_AT = .55, GLOVE_BENT = .68;     // where the dark fur glove starts along the arm (0 = shoulder); on a bent arm below the elbow
 const BODY_SLOTS = new Set(['top', 'dress', 'outer', undefined]);   // undefined: the base vest
 const HEAD_LAYERS = new Set(['ears', 'head', 'face', 'faceDeco', 'hairFront', 'brows', 'glasses', 'hat']);
 
@@ -22,6 +22,10 @@ function itemOf(slot, w) {
 }
 
 function renderCharacter(st, opts = {}) {
+  LITE = !!opts.lite;
+  try { return drawCharacter(st, opts); } finally { LITE = false; }
+}
+function drawCharacter(st, opts) {
   const ctx = makeCtx(opts.id || 'm');
   const ghost = ctx.ghost = !!opts.ghost;   // only the clothes, no animal in them (for hanging them up, see wares.js)
   const K = buildGeom(st);
@@ -33,7 +37,7 @@ function renderCharacter(st, opts = {}) {
   const dress = I.dress;
   const top = I.top && (!dress || dress.def.overTop) ? I.top : null;
   const bottom = I.bottom && !dress ? I.bottom : null;
-  const effTop = top || (!dress && !ghost ? itemOf('base', { id: 'basetank' }) : null);
+  const effTop = top || ((!dress || dress.def.overTop) && !ghost ? itemOf('base', { id: 'basetank' }) : null);
   const effBottom = bottom || (!dress && !ghost ? itemOf('base', { id: 'baseshorts' }) : null);
   const env = { ctx, K, F, st, coverArms: !!(I.outer && I.outer.def.coversArms) };
   env.bodyShapes = [];   // what the clothes on the body are painted with (see crossCut)
@@ -51,9 +55,13 @@ function renderCharacter(st, opts = {}) {
     it.pc = it.pc || '#fff';
     it.patUrl = it.pat && it.pat !== 'none' ? ctx.pattern(it.pat, it.pc, it.c1) : null;
     PAINT_MASK = masks.get(it) || null;
-    ctx.painted = BODY_SLOTS.has(it.def.slot) ? env.bodyShapes : null;
+    const own = ctx.painted = [];
     let r = it.def.draw(env, it) || '';
     PAINT_MASK = ctx.painted = null;
+    if (BODY_SLOTS.has(it.def.slot)) env.bodyShapes.push(...own);
+    if (it.def.coversArms) env.cape = own.map(q => q[0]);
+    if (it.def.slot !== 'outer') env.under.push(...own.map(q => q[0]));
+    if (it === effBottom || it === dress) env.lower.push(...own.map(q => q[0]));
     if (typeof r === 'string') r = { [defLayer]: r };
     if (it.def.slot === 'neck' && !ghost) for (const k of ['main', defLayer]) if (r[k]) r[k] = castShadow(ctx, r[k], ctx.clip(chest)) + r[k];
     for (const k in r) add(k === 'main' ? defLayer : k, r[k]);
@@ -61,11 +69,12 @@ function renderCharacter(st, opts = {}) {
   /* where a garment's cast shadow may fall: only on fabric known to be under it, never on the background.
      An untucked top and a jacket shade the hips of the trousers / skirt under their hem (garment(), jacket());
      a jacket also shades the shirt in its opening, and neckwear the shirt it lies on. */
-  const hips = `M${CX - K.hi - 2},440H${CX + K.hi + 2}V500H${CX - K.hi - 2}Z`;
   const chest = S(topRight(K, { neck: 'crew', ease: 4, hem: 470 }));
-  if (!ghost) { env.castOnHips = ctx.clip(hips); env.castOnTop = ctx.clipAll([chest, hips]); }
+  env.under = []; env.lower = [];   // ids of what the clothes put on so far / the trousers or skirt are painted with
+  const painted = (k, ids) => { if (ghost || !ids.length) return ''; const c = `on-${k}-${ids.length}`; ctx.def(c, `<clipPath id="__ID__">${ids.map(id => `<use href="#${id}"/>`).join('')}</clipPath>`); return ctx.url(c); };
+  Object.defineProperties(env, { castOnHips: { get: () => painted('hips', env.lower) }, castOnTop: { get: () => painted('top', env.under) } });
   const tucked = effTop && effBottom && !effBottom.def.noTuck && (effTop.tuck || effBottom.def.forceTuck);
-  K.tucked = !!tucked;
+  K.tucked = !!tucked; K.waistY = effBottom && effBottom.def.waistY || 410;
   if (effBottom) put(effBottom, tucked ? 'over1' : 'under');
   if (effTop) put(effTop, tucked ? 'under' : 'over1');
   put(dress, 'dress');
@@ -74,7 +83,7 @@ function renderCharacter(st, opts = {}) {
   put(I.shoes, 'shoes');
   put(I.hat, 'hat');
   put(I.glasses, 'glasses');
-  put(I.neck, I.neck && I.neck.def.underJacket && I.outer && I.outer.def.closed ? 'accMid' : 'neck');
+  put(I.neck, I.neck && I.neck.def.underJacket && I.outer ? 'accMid' : 'neck');
   if (I.acc) put(I.acc, I.acc.def.layer === 'belt' ? (tucked || !effTop ? 'bib' : 'beltLow') : (I.acc.def.layer || 'accMid'));
   put(I.back, 'bgBack');
   put(I.face, 'faceDeco');
@@ -129,7 +138,9 @@ function sleeveParts(arm, K, sl) {
   const ease = sp.ease ?? 3;
   const col = sp.color === 'c2' ? sl.c2 : sl.c1;
   const sw = t => fur(t) + ease + (sp.taper ? (1 - t) * sp.taper : 0);
-  return { sp, len, col, sw, ease };
+  // a ribbed cuff grips the wrist and the sleeve blouses over it: the sleeve proper ends where the rib begins
+  const rib = sp.cuff === 'rib' && !sp.puff && len > arm.len * .55 ? 8.5 : 0;
+  return { sp, len, body: len - rib, rib, col, sw, ease };
 }
 /* Every sleeved garment shares these armhole anchors (right side; mirrored for the left):
    SH_IN sits just under the shoulder line, SH_PT just outside the shoulder point, ARMPIT just inside the side seam. */
@@ -163,7 +174,7 @@ function bendCap(arm, K, P) {
 }
 function sleeveGeom(arm, K, P, wMax, outer) {
   const side = arm.side;
-  const sp = samplePolyline(cutPolyline(arm.pts, P.len), 3, 12);
+  const sp = samplePolyline(cutPolyline(arm.pts, P.body), 3, 12);
   const N = normals(sp), n = sp.length, L = sp[n - 1].s || 1;
   const flare = P.sp.flare || 0, puff = !!P.sp.puff;
   const O = [], I = [];
@@ -193,6 +204,18 @@ function sleeveGeom(arm, K, P, wMax, outer) {
     O.push({ x: sp[i].x + ux * wo, y: sp[i].y + uy * wo });
     I.push({ x: sp[i].x - ux * wi, y: sp[i].y - uy * wi });
   }
+  const e = n - 1, lastW = [Math.hypot(O[e].x - sp[e].x, O[e].y - sp[e].y), Math.hypot(I[e].x - sp[e].x, I[e].y - sp[e].y)], T = { x: N[e].tx, y: N[e].ty }, U = { x: -side * N[e].x, y: -side * N[e].y };
+  /* a line across the sleeve d past its end (negative: before it), wider by grow on each side, bowed towards the hand */
+  const across = (d, grow = 0, bow = 2.3) => {
+    let c = { x: sp[e].x + T.x * d, y: sp[e].y + T.y * d }, u = U, w = lastW, t = T;
+    if (d < 0) { let i = e; while (i > 0 && sp[e].s - sp[i].s < -d) i--; const k = clamp((sp[e].s + d - sp[i].s) / ((sp[i + 1] || sp[i]).s - sp[i].s || 1), 0, 1), j = Math.min(e, i + 1);
+      c = { x: lerp(sp[i].x, sp[j].x, k), y: lerp(sp[i].y, sp[j].y, k) }; u = { x: -side * N[i].x, y: -side * N[i].y }; t = { x: N[i].tx, y: N[i].ty };
+      w = [Math.hypot(O0[i].x - sp[i].x, O0[i].y - sp[i].y), Math.hypot(I0[i].x - sp[i].x, I0[i].y - sp[i].y)]; }
+    const o = { x: c.x + u.x * (w[0] + grow), y: c.y + u.y * (w[0] + grow) }, q = { x: c.x - u.x * (w[1] + grow), y: c.y - u.y * (w[1] + grow) };
+    const m = { x: (o.x + q.x) / 2 + t.x * bow * 2, y: (o.y + q.y) / 2 + t.y * bow * 2 };
+    return k => { const v = 1 - k; return { x: v * v * o.x + 2 * v * k * m.x + k * k * q.x, y: v * v * o.y + 2 * v * k * m.y + k * k * q.y }; };   // 0: outer edge, 1: inner edge
+  };
+  const O0 = O.slice(), I0 = I.slice();
   // armhole anchors join in only where they lie behind the shoulder joint (arm hanging down); on a raised arm
   // the upper edge instead grows straight out of the shoulder line at the shoulder seam
   const H = armhole(K, side, outer), S0 = sp[0], t0 = { x: N[0].tx, y: N[0].ty };
@@ -223,8 +246,7 @@ function sleeveGeom(arm, K, P, wMax, outer) {
   if (puff) {
     // the outside of a puff is one round curve from the shoulder point to the cuff, fullest just above the cuff
     const Pt = top.length ? top[top.length - 1] : O[0], Q = O[n - 1];
-    const e = n - 1, ux = -side * N[e].x, uy = -side * N[e].y;
-    const C = { x: Q.x + ux * 22 - N[e].tx * 18, y: Q.y + uy * 22 - N[e].ty * 18 };
+    const C = { x: Q.x + U.x * 22 - T.x * 18, y: Q.y + U.y * 22 - T.y * 18 };
     for (let i = 0; i < n; i++) {
       const t = (i + 1) / n, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t;
       O[i] = { x: a * Pt.x + b * C.x + c * Q.x, y: a * Pt.y + b * C.y + c * Q.y };
@@ -237,23 +259,39 @@ function sleeveGeom(arm, K, P, wMax, outer) {
     let k = 0; while (k < Oc.length - 3 && under(Oc[k])) k++;
     Oc = Oc.slice(k);
   }
-  Oc[Oc.length - 1].c = true; Ic[Ic.length - 1].c = true;
   const head = rounded ? [shIn] : [shIn, ...top.slice(1)];
-  const pts = [...head, ...Oc, ...Ic.slice().reverse(), H.pit, H.pitIn];
-  return { d: smooth(pts.map(q => [q.x, q.y, q.c ? 1 : 0])), sp, O: Oc, I: Ic, L };
+  // the end: soft corners and a hem that curves round the arm
+  const end = across(0), back = P => { const a = P[P.length - 1], b = P[P.length - 2] || a, l = Math.hypot(a.x - b.x, a.y - b.y) || 1, k = Math.min(1, 1.7 / l); return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) }; };
+  const hem = [.05, .28, .5, .72, .95].map(end);
+  const pts = [...head, ...Oc.slice(0, -1), back(Oc), ...hem, back(Ic), ...Ic.slice(0, -1).reverse(), H.pit, H.pitIn];
+  return { d: fitted(pts), sp, O: Oc, I: Ic, L, across, cap: smooth([shIn, ...(rounded ? [] : top.slice(1)), ...Oc.slice(0, 9)], false) };
+}
+/* the side line of a garment where it leaves the armhole: [d, y, 0..1 on the way down], from its points at the shoulder,
+   the armpit and below it (topRight, jacketPanel) */
+function armpitLine(K, p) {
+  const A = [K.sh - 3, 312], B = [K.sh - 1, 328], C = [p + .4, 349], D = [p - .6, 370], out = [];
+  const seg = (a, b, c, d, t) => { const u = 1 - t, q = i => { const c1 = b[i] + (c[i] - a[i]) / 6, c2 = c[i] - (d[i] - b[i]) / 6; return u * u * u * b[i] + 3 * u * u * t * c1 + 3 * u * t * t * c2 + t * t * t * c[i]; }; return [q(0), q(1)]; };
+  for (const t of [.62, .8, 1]) out.push(seg(A, B, C, D, t)); for (const t of [.2, .42]) out.push(seg(B, C, D, [p - .6, 392], t));
+  const y0 = out[0][1], y1 = out[out.length - 1][1];
+  return out.map(([d, y]) => [d, r1(y), (y - y0) / (y1 - y0)]);
 }
 /* Mask pair used while painting a sleeved garment: 'hide' removes the garment outline where its own sleeves
    cover the armhole, 'seam' draws a thin armhole seam there instead. Only above the armpit and away from the collar. */
 function armholeMasks(ctx, K, it, geoms) {
-  const ds = geoms.filter(Boolean).map(G => G.d);
+  const Gs = geoms.filter(Boolean), ds = Gs.map(G => G.d);
   if (!ds.length) return null;
-  const zx = K.sh - 16, zy = 351;
-  const zone = ctx.def(`azone-${zx}`, `<clipPath id="__ID__" clipPathUnits="userSpaceOnUse"><path d="M-60,-60H${CX - zx}V${zy}H-60ZM${CX + zx},-60H460V${zy}H${CX + zx}Z"/></clipPath>`);
-  const box = 'x="-60" y="-60" width="520" height="840"';
-  const shapes = c => `<g clip-path="url(#${zone})">${ds.map(d => `<path d="${d}" fill="${c}"/>`).join('')}</g>`;
-  const hide = ctx.def('ahide-' + ctx.next('h'), `<mask id="__ID__" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="#fff"/>${shapes('#000')}</mask>`);
-  const seam = ctx.def('aseam-' + ctx.next('h'), `<mask id="__ID__" maskUnits="userSpaceOnUse" ${box}>${shapes('#fff')}</mask>`);
-  return { hide: `url(#${hide})`, seam: it.def.noSeam ? null : `url(#${seam})` };
+  const zx = K.sh - 16, box = 'x="-60" y="-60" width="520" height="840"';
+  // K.pitX: where the garment's own side line runs at the armpit; known once it has worked out its outline, so the
+  // masks are made when it first paints
+  const make = kind => {
+    // (the zone's lower edge crosses the line at a slant, following it, so the line starts in a point)
+    const p = K.pitX ?? K.ch + 4, edge = armpitLine(K, p), side = s => edge.map(([d, y, k]) => `${X_(s, d + lerp(-1.9, 1.9, k))},${y}`).join('L');
+    const zone = ctx.def(`azone-${zx}-${r1(p)}`, `<clipPath id="__ID__" clipPathUnits="userSpaceOnUse"><path d="M-60,-60H${CX - zx}V${edge[0][1]}L${side(-1)}H-60ZM${CX + zx},-60V${edge[0][1]}L${side(1)}H460V-60Z"/></clipPath>`);
+    const shapes = c => `<g clip-path="url(#${zone})">${ds.map(d => `<path d="${d}" fill="${c}"/>`).join('')}</g>`;
+    return `url(#${ctx.def(kind + '-' + ctx.next('h'), `<mask id="__ID__" maskUnits="userSpaceOnUse" ${box}>${kind === 'hide' ? `<rect ${box} fill="#fff"/>${shapes('#000')}${Gs.map(G => `<path d="${G.cap}" fill="none" stroke="#fff" stroke-width="3.4"/>`).join('')}` : shapes('#fff')}</mask>`)})`;
+  };
+  let hide, seam;
+  return { get hide() { return hide || (hide = make('hide')); }, get seam() { return it.def.noSeam ? null : seam || (seam = make('seam')); } };
 }
 /* which sleeves actually show on an arm: a sleeve is hidden by a longer one worn over it, and never pokes out
    around a shorter one worn over it (it is clamped to that sleeve's width) */
@@ -285,25 +323,37 @@ function drawArm(env, arm, sleeves, heldIt, add) {
   const pawCol = glove ? F.acc : F.hand;
   const pawInk = pawCol !== F.limb ? lineOf(pawCol) : F.limbLine;
   let mark = '';
-  if (glove) mark = path(armUpperD(arm, K, arm.len * GLOVE_AT, A.wf), { fill: F.limb });
-  else if (F.hand !== F.limb) mark = path(A.pawFill, { fill: F.hand });
-  const furFill = use(aid, { fill: glove ? F.acc : F.limb });
-  let fur = mark ? g(furFill + mark, { 'clip-path': ctx.clipUse(aid) }) : furFill;
-  if (spc.stripes) fur += armStripes(ctx, arm, K, F, A.d);
-  fur += use(aid, { fill: 'none', stroke: F.limbLine, 'stroke-width': 2.7, 'stroke-linejoin': 'round' });
-  const pawDeco = A.creases ? ln(A.creases, pawInk, 2)
-    : A.pads ? path(A.pads.palm, { fill: F.pad }) + A.pads.toes.map(p => circ(p.x, p.y, A.pads.r, { fill: F.pad })).join('') : '';
-  fur += pawDeco;
+  const cuff = glove ? (arm.cfg === 'down' ? GLOVE_AT : GLOVE_BENT) : F.hand !== F.limb ? .8 : 0;
+  if (cuff) mark = path(armUpperD(arm, K, arm.len * cuff, A.wf), { fill: F.limb });
+  const furFill = use(aid, { fill: cuff ? pawCol : F.limb });
+  // the paw: warm light on the thumb and the knuckles, shade in the fold beside the thumb
+  let pawDeco = '', pawTone = '';
+  if (A.lit) {
+    const k = 'pawlit-' + pawCol.slice(1); ctx.def(k, `<radialGradient id="__ID__"><stop offset="0" stop-color="${lighten(pawCol, .2)}" stop-opacity=".95"/><stop offset="1" stop-color="${lighten(pawCol, .16)}" stop-opacity="0"/></radialGradient>`);
+    const { thumb, knuckles, a } = A.lit;
+    pawTone = ell(knuckles.x, knuckles.y, A.U * .62, A.U * .74, { fill: ctx.url(k), transform: `rotate(${r1(a)} ${r1(knuckles.x)} ${r1(knuckles.y)})` }) + ell(thumb.x, thumb.y, A.U * .4, A.U * .34, { fill: ctx.url(k), transform: `rotate(${r1(a)} ${r1(thumb.x)} ${r1(thumb.y)})` }) + path(A.shade, shadowFill(.16));
+    pawDeco = path(A.creases, { fill: pawInk });
+  } else if (A.pads) pawDeco = [[A.pads.palm, 0], ...A.pads.toes.map(p => [`M${r1(p.x - A.pads.r)},${r1(p.y)}A${r1(A.pads.r)},${r1(A.pads.r)} 0 1 1 ${r1(p.x + A.pads.r)},${r1(p.y)}A${r1(A.pads.r)},${r1(A.pads.r)} 0 1 1 ${r1(p.x - A.pads.r)},${r1(p.y)}Z`, 1])]
+    .map(([d, toe]) => path(d, { fill: F.pad }) + path(d, shadowFill(.1, { 'clip-path': ctx.clip(d), transform: 'translate(0,0)', mask: shiftMask(ctx, d, -.9, -1.1) }))).join('');
+  // the shade down one side and the light along the other belong to the whole arm: the paw drawn again on top takes the same
+  const armTone = rimShade(ctx, A.d, .13, { dx: 5 }) + edgeLight(A.d, glove ? F.acc : F.limb, { sw: 2.7, h: 1, op: .5 });
+  let fur = underInk(aid, F.limbLine, 2.6) + g(furFill + mark + (spc.stripes ? armStripes(ctx, arm, K, F, A.d) : '') + pawTone + armTone, { 'clip-path': ctx.clipUse(aid) }) + use(aid, { fill: 'none', stroke: F.limbLine, 'stroke-width': 2.7, 'stroke-linejoin': 'round' }) + pawDeco;
   if (ctx.ghost) fur = '';
   let sl = '';
   const vis = (env.sleeveSets.get(arm) || []).filter(Boolean);
-  for (const v of vis) sl += sleevePaint(ctx, v.G.d, null, v.it, v.P, arm, K, v.G);
+  let below = [A.d];
+  for (const v of vis) {
+    // each sleeve shades what comes out of it: the paw, or the shirt cuff under a jacket
+    if (!ctx.ghost || below.length > 1) sl += g(path(sleeveBand(v.G.across(v.P.rib - 3, 1), v.G.across(v.P.rib + 3.4, 1, 2.9)), { fill: SHADOW_TINT, opacity: shadowAt(.13) }), { 'clip-path': ctx.clipAll(below), style: MULTIPLY });
+    sl += sleevePaint(ctx, v.G.d, v.it, v.P, arm, K, v.G); below = [A.d, v.G.d];
+  }
+
   if (vis.length && fur) {
     const hem = Math.max(...vis.map(v => v.P.len)) - 4;
     if (hem < arm.len - 8) fur = g(fur, { 'clip-path': ctx.clipAll([armTube(arm, K, hem, arm.len, t => A.wf(t) + 14, 'flat', 'round').d, A.pawClip]) });
     else fur = g(fur, { 'clip-path': ctx.clip(A.pawClip) });
   }
-  let pawOver = path(A.pawFill, { fill: pawCol }) + path(A.pawLine, { fill: 'none', stroke: pawInk, 'stroke-width': 2.7, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }) + pawDeco;
+  let pawOver = g(path(A.pawFill, { fill: pawCol }) + pawTone + armTone, { 'clip-path': ctx.clip(A.pawFill) }) + path(A.pawLine, { fill: 'none', stroke: pawInk, 'stroke-width': 2.7, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }) + pawDeco;
   if (vis.length) {
     const k = ctx.next('pm');
     ctx.def(k, `<mask id="__ID__" maskUnits="userSpaceOnUse" x="-300" y="-300" width="1000" height="1400"><rect x="-300" y="-300" width="1000" height="1400" fill="#fff"/>${vis.map(v => `<path d="${v.G.d}" fill="#000" stroke="#000" stroke-width="2.6"/>`).join('')}</mask>`);
@@ -328,6 +378,7 @@ function drawArm(env, arm, sleeves, heldIt, add) {
     foreClip = ctx.clipAll([armTube(arm, K, arm.len * ff, arm.len, t => A.wf(t) + reach, 'flat', 'round').d, A.pawClip]);
   }
   let fr = g(g(fur + sl, { opacity: .999 }), { 'clip-path': foreClip }) + tie;
+  if (env.cape) { const m = ctx.def('cape', `<mask id="__ID__" maskUnits="userSpaceOnUse" x="-300" y="-300" width="1000" height="1400"><rect x="-300" y="-300" width="1000" height="1400" fill="#fff"/>${env.cape.map(id => `<use href="#${id}" fill="#000" stroke="#000" stroke-width="2.6"/>`).join('')}</mask>`); fr = g(fr, { mask: `url(#${m})` }); }
   if (isItemArm && heldIt.def.grip !== 'front') fr += drawHeld(env, heldIt, arm) + pawOver;
   add('armsFront', fr + watch);
 }
@@ -335,15 +386,17 @@ function drawArm(env, arm, sleeves, heldIt, add) {
    comes across in front of it. In front is everything on the forearm's side of its own upper edge, with that edge
    carried on past the crook of the elbow. Where it still runs over the body it is inked, so the side line of the
    clothes ends on the edge of the forearm, as in a drawing, and there is no cut to see. */
+/* the inner edge of a sleeve to the end of its ribbed cuff, and the point on it where the elbow folds */
+const foreEdge = v => v.P.rib ? [...v.G.I, v.G.across(v.P.rib)(1)] : v.G.I;
+function crookOf(I, dir) { let j = I.length - 1; while (j > 0) { const dx = I[j].x - I[j - 1].x, dy = I[j].y - I[j - 1].y; if ((dx * dir.x + dy * dir.y) / (Math.hypot(dx, dy) || 1) < .94) break; j--; } return j; }
 function crossCut(env, arm, A, vis, fur) {
   const { ctx, K, F } = env;
   // the piece that shows at the elbow: the outermost sleeve that reaches past it, or else the fur
   const top = vis.filter(v => v.P.len > K.L1 + 6).pop();
-  const I = top ? top.G.I : arm.side > 0 ? A.L : A.R, n = I.length;
+  const I = top ? foreEdge(top) : arm.side > 0 ? A.L : A.R, n = I.length;
   const dirOf = (a, b) => { const l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (b.x - a.x) / l, y: (b.y - a.y) / l }; };
   // the forearm's upper edge, followed back from the cuff to the crook (it runs along the forearm but for a little taper)
-  let j = n - 1; while (j > 0) { const e = dirOf(I[j - 1], I[j]); if (e.x * arm.dir.x + e.y * arm.dir.y < .94) break; j--; }
-  const Q = I[j], f = Math.hypot(I[n - 1].x - Q.x, I[n - 1].y - Q.y) > 4 ? dirOf(Q, I[n - 1]) : arm.dir;
+  const Q = I[crookOf(I, arm.dir)], f = Math.hypot(I[n - 1].x - Q.x, I[n - 1].y - Q.y) > 4 ? dirOf(Q, I[n - 1]) : arm.dir;
   // n: from the arm outwards over that edge (up, towards the upper arm)
   let u = { x: f.y, y: -f.x }; if (u.x * (arm.S.x - Q.x) + u.y * (arm.S.y - Q.y) < 0) u = { x: -u.x, y: -u.y };
   const at = (a, b) => `${r1(Q.x + f.x * a + u.x * b)},${r1(Q.y + f.y * a + u.y * b)}`;
@@ -366,48 +419,61 @@ function bodyClip(env) {
 }
 /* a strap that comes over a shoulder and goes on round the body: drawn past the edges, cut off by them */
 const onBody = (env, s) => bodyClip(env) ? g(s, { 'clip-path': bodyClip(env) }) : s;
-function sleevePaint(ctx, d, open, sl, P, arm, K, G) {
-  const col = P.col, lc = lineOf(col);
-  const sid = ctx.shape(d);
-  let s = use(sid, { fill: col });
-  if (sl.patUrl && P.sp.color !== 'c2') s += use(sid, { fill: sl.patUrl });
-  let extra = '';
-  if (P.sp.puff && G) {   // gathers running into the cuff + a soft shadow on the underside
+/* a band round the sleeve between two lines across it: a cuff or a turn-up, with soft corners */
+function sleeveBand(a, b) {
+  const L = [.05, .28, .5, .72, .95], side = (k, t) => { const p = a(k), q = b(k); return { x: lerp(p.x, q.x, t), y: lerp(p.y, q.y, t) }; };
+  return smooth([...L.map(a), side(1, .22), side(1, .78), ...L.slice().reverse().map(b), side(0, .78), side(0, .22)]);
+}
+const lineAcross = f => { const p = [0, .25, .5, .75, 1].map(f); return smooth(p, false); };
+function sleevePaint(ctx, d, sl, P, arm, K, G) {
+  // the cloth is cut along the arm: a pattern is turned with the upper arm, and past a bent elbow with the forearm
+  const turned = (a, b) => Math.atan2(-(b.x - a.x), b.y - a.y) * 180 / Math.PI, has = sl.patUrl && P.sp.color !== 'c2', t1 = has ? turned(arm.S, arm.E) : 0, t2 = has ? turned(arm.E, arm.W) : 0;
+  const cloth = t => has ? ctx.pattern(sl.pat, sl.pc, sl.c1, t) : null, bent = has && P.len > K.L1 + 8 && Math.abs(((t2 - t1 + 540) % 360) - 180) > 9, pat = cloth(t1), patEnd = cloth(P.len > K.L1 + 8 ? t2 : t1);
+  const col = P.col, lc = lineOf(col), kind = P.sp.cuff && (P.len > arm.len * .55 || P.sp.puff) ? P.sp.cuff : null;
+  let extra = '', under = '', over = '';
+  if (bent) { const { u } = armBend(arm), E = arm.E, q = (a, b) => `${r1(E.x + u.x * a - u.y * b)},${r1(E.y + u.y * a + u.x * b)}`;
+    extra += g(path(d, { fill: softFill(ctx, col) }) + path(d, { fill: patEnd }), { 'clip-path': ctx.clip(`M${q(0, -60)}L${q(0, 60)}L${q(200, 60)}L${q(200, -60)}Z`) }); }
+  if (P.sp.puff) {   // gathers running into the cuff + a soft shadow on the underside
     const at = (u, k) => {
       const o = G.O[Math.round(u * (G.O.length - 1))], q = G.I[Math.round(u * (G.I.length - 1))];
       return { x: lerp(q.x, o.x, k), y: lerp(q.y, o.y, k) };
     };
     let gd = '';
-    for (const k of [.3, .55, .8]) {
-      const a = at(.16, k), m = at(.45, k + (k - .55) * .3), b = at(.8, .5 + (k - .55) * .5);
+    for (const k of [.16, .38, .6, .82]) {
+      const a = at(.94, .5 + (k - .5) * .8), m = at(.6, k + (k - .5) * .3), b = at(.34, k + (k - .5) * .1);
       gd += `M${r1(a.x)},${r1(a.y)}Q${r1(m.x)},${r1(m.y)} ${r1(b.x)},${r1(b.y)}`;
     }
-    extra += ln(gd, lc, 1.4, { opacity: .45 });
+    for (const k of [.4, .62, .82]) { const a = at(.03, k), b = at(.24, k + .06); gd += `M${r1(a.x)},${r1(a.y)}L${r1(b.x)},${r1(b.y)}`; }
+    extra += ln(gd, lc, 1.5, { opacity: .5 });
     const sh = [at(.1, 0), at(.4, .14), at(.78, .1), at(.78, 0)];
     extra += path(`M${r1(sh[0].x)},${r1(sh[0].y)}Q${r1(sh[1].x)},${r1(sh[1].y)} ${r1(sh[2].x)},${r1(sh[2].y)}L${r1(sh[3].x)},${r1(sh[3].y)}Z`, shadowFill(.1));
   }
-  // cuff band near the end
-  if (P.sp.cuff && (P.len > arm.len * 0.55 || P.sp.puff)) {
-    const cc = P.sp.cuff === 'c2' ? sl.c2 : P.sp.cuff === 'rib' ? shadeOf(col, .1) : P.sp.cuff === 'band' ? col : P.sp.cuff;
-    const cuffT = armTube(arm, K, Math.max(0, P.len - 9), P.len, t => P.sw(t) + 0.5, 'flat', 'flat');
-    extra += path(cuffT.d, { fill: cc });
-    if (P.sp.cuff === 'rib') extra += ribLines(cuffT.sp, P.sw, lineOf(cc));
-    if (P.sp.cuff === 'band') extra += ln(cuffT.open.split('M').filter(Boolean).length ? `M${r1(cuffT.sp[0].x + normals(cuffT.sp)[0].x * 30)},${r1(cuffT.sp[0].y + normals(cuffT.sp)[0].y * 30)}L${r1(cuffT.sp[0].x - normals(cuffT.sp)[0].x * 30)},${r1(cuffT.sp[0].y - normals(cuffT.sp)[0].y * 30)}` : '', lineOf(col), 1.6, { opacity: .8 });
+  const X = (a, b, k = 0) => { const p = a(k), q = b(k); return { x: lerp(p.x, q.x, .5), y: lerp(p.y, q.y, .5) }; };
+  if (P.rib) {   // the ribbed cuff, drawn first: the sleeve blouses over its top edge
+    const cc = shadeOf(col, .1), a = G.across(-2.5, -2), b = G.across(P.rib, -2.2);
+    let ribs = ''; for (let k = .06; k < 1; k += .11) { const p = a(k), q = b(k); ribs += `M${r1(p.x)},${r1(p.y)}L${r1(q.x)},${r1(q.y)}`; }
+    under = paint(ctx, sleeveBand(a, b), cc, { sw: 2.4, edge: .3, extra: evenLine(ribs, lineOf(cc), 1.1, { opacity: .45 }) + path(sleeveBand(G.across(-1), G.across(3.6)), shadowFill(.14)) });
+    const p1 = G.across(-1), p2 = G.across(-9); let fd = '';   // cloth gathering into the rib
+    for (const [k, k2] of [[.2, .26], [.44, .42], [.7, .64], [.86, .76]]) { const p = p1(k), q = p2(k2); fd += `M${r1(p.x)},${r1(p.y)}L${r1(q.x)},${r1(q.y)}`; }
+    extra += ln(fd, lc, 1.4, { opacity: .5 });
+  } else if (kind) {   // a shirt cuff, or a facing in another colour, laid over the end of the sleeve
+    const cc = kind === 'c2' ? sl.c2 : kind === 'band' || kind === 'rib' ? (kind === 'rib' ? shadeOf(col, .08) : col) : kind, w = P.sp.puff ? 7 : 9.5, grow = kind === 'band' ? .3 : .9;
+    const a = G.across(-w, grow), b = G.across(.4, grow), bd = sleeveBand(a, b);
+    over = path(sleeveBand(G.across(-w - 2.6), G.across(-w + 1)), shadowFill(.1)) + paint(ctx, bd, cc, { sw: 2.3, edge: .75, pat: kind === 'band' || kind === 'rib' ? patEnd : null,
+      extra: kind === 'band' && !P.sp.puff ? stitch(lineAcross(G.across(-w + 2.4, 0)), lighten(lc, .35), .8, { opacity: .55 }) : kind === 'rib' ? evenLine(Array.from({ length: 9 }, (_, i) => { const p = a(.08 + i * .105), q = b(.08 + i * .105); return `M${r1(p.x)},${r1(p.y)}L${r1(q.x)},${r1(q.y)}`; }).join(''), lineOf(cc), 1, { opacity: .35 }) : '' });
+    if (kind === 'band' && !P.sp.puff) { const q = X(a, b, arm.side > 0 ? .8 : .8); over += circ(q.x, q.y, 1.9, { fill: lighten(col, .5), stroke: lc, 'stroke-width': 1 }); }
   }
-  if (P.sp.fold) {   // folded hem line just above the sleeve end
-    const fT = armTube(arm, K, Math.max(0, P.len - P.sp.fold), P.len, t => P.sw(t) + 2, 'flat', 'flat');
-    extra += ln(`M${r1(fT.sp[0].x + normals(fT.sp)[0].x * 40)},${r1(fT.sp[0].y + normals(fT.sp)[0].y * 40)}L${r1(fT.sp[0].x - normals(fT.sp)[0].x * 40)},${r1(fT.sp[0].y - normals(fT.sp)[0].y * 40)}`, lc, 1.6, { opacity: .75 });
+  if (P.sp.fold) extra += ln(lineAcross(G.across(-P.sp.fold, 1.5)), lc, 1.7, { opacity: .8, pen: false }) + stitch(lineAcross(G.across(-P.sp.fold - 2, 1.5)), lc, .8, { opacity: .4 });
+  if (P.sp.roll) {   // turned up: a band of its own standing off the sleeve
+    const w = 12; over = path(sleeveBand(G.across(-w - 3), G.across(-w + 1)), shadowFill(.13)) + paint(ctx, sleeveBand(G.across(-w, 1.7), G.across(.8, 1.7)), lighten(col, .07), { sw: 2.5, edge: .9, pat: patEnd, extra: path(sleeveBand(G.across(-w * .42, 3), G.across(1.4, 3)), shadowFill(.05)) });
   }
   // long sleeves bunch into creases on the inside of the elbow
   if (!P.sp.puff && P.len > K.L1 + 14) extra += elbowCrease(arm, K, P, lc);
-  if (P.sp.roll) {   // rolled-up sleeve band
-    const rT = armTube(arm, K, Math.max(0, P.len - 11), P.len, t => P.sw(t) + 1.5, 'flat', 'flat');
-    extra += path(rT.d, { fill: shadeOf(col, .08) }) + ln(rT.open, lc, 1.4, { opacity: .5 });
-  }
-  s = g(s + extra + stripesAlong(ctx, sl, P, arm, K) + rimShade(ctx, d, .12), { 'clip-path': ctx.clipUse(sid) });
-  if (open) s += path(open, { fill: 'none', stroke: lc, 'stroke-width': 2.6, 'stroke-linejoin': 'round' });
-  else s += use(sid, { fill: 'none', stroke: lc, 'stroke-width': 2.6, 'stroke-linejoin': 'round' });
-  return s;
+  // a short sleeve is in shade where it hangs against the body, the far one along its outer edge too
+  const short = P.len < K.L1 && !P.sp.puff;
+  if (short) { const n = G.I.length, a = G.I[0], m = G.I[Math.round(n * .5)], q = G.across(-1)(.7), z = G.across(5, 1)(.66), c = G.across(5, 6)(1);
+    extra += path(`M${r1(a.x)},${r1(a.y - 4)}Q${r1(lerp(m.x, q.x, .4))},${r1(lerp(m.y, q.y, .3))} ${r1(q.x)},${r1(q.y)}L${r1(z.x)},${r1(z.y)}L${r1(c.x)},${r1(c.y)}L${r1(m.x + (CX - m.x) * .4)},${r1(m.y)}Z`, shadowFill(.12)) + (arm.side > 0 ? rimShade(ctx, d, .1, { dx: 2.6, dy: .6 }) : ''); }
+  return under + paint(ctx, d, col, { pat, sw: 2.6, shade: short ? false : undefined, extra: extra + (sl.def.sleeveDeco ? sl.def.sleeveDeco(ctx, sl, P, arm, K, G) : '') }) + over + (sl.def.sleeveOver ? sl.def.sleeveOver(ctx, sl, P, arm, K, G) : '');
 }
 function elbowCrease(arm, K, P, lc) {
   const { E } = arm, { u, n, theta } = armBend(arm);
@@ -420,7 +486,6 @@ function elbowCrease(arm, K, P, lc) {
   return path(`M${a1.x},${a1.y}Q${m1.x},${m1.y} ${e1.x},${e1.y}Q${m2.x},${m2.y} ${a2.x},${a2.y}Z`, shadowFill(.07))
     + ln(`M${a1.x},${a1.y}Q${m1.x},${m1.y} ${e1.x},${e1.y}M${a2.x},${a2.y}Q${m2.x},${m2.y} ${e2.x},${e2.y}`, lc, 1.2, { opacity: .36 });
 }
-function stripesAlong(ctx, sl, P, arm, K) { return sl.def.sleeveDeco ? sl.def.sleeveDeco(ctx, sl, P, arm, K) : ''; }
 function ribLines(sp, wf, col) {
   let s = '';
   const N = normals(sp);
@@ -431,17 +496,14 @@ function ribLines(sp, wf, col) {
   return ln(s, col, 1, { opacity: .45 });
 }
 function armStripes(ctx, arm, K, F, d, from = 0) {
-  const clip = ctx.clip(d);
   let s = '';
-  for (const f of [.35, .5, .66, .8]) {
+  for (const [f, w, inn] of [[.3, 7, .1], [.44, 6.4, -.1], [.6, 7, .05], [.74, 6.4, -.12], [.87, 5.4, .1]]) {
     const sAt = arm.len * f; if (sAt < from) continue;
     const p = cutPolyline(arm.pts, sAt), q = p[p.length - 1], q0 = p[p.length - 2];
-    const dx = q.x - q0.x, dy = q.y - q0.y, l = Math.hypot(dx, dy) || 1;
-    const nx = -dy / l, ny = dx / l, w = K.arm + 2;
-    const tip = { x: q.x + nx * w * .1 * arm.side, y: q.y + ny * w * .1 };
-    s += path(`M${r1(q.x + nx * w * arm.side - dx / l * 4)},${r1(q.y + ny * w - dy / l * 4)}L${r1(tip.x)},${r1(tip.y)}L${r1(q.x + nx * w * arm.side + dx / l * 4)},${r1(q.y + ny * w + dy / l * 4)}Z`, { fill: F.acc });
+    const dx = q.x - q0.x, dy = q.y - q0.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l * arm.side, ny = dx / l * arm.side, r = K.arm + 2.4;
+    s += claw(q.x + nx * r, q.y + ny * r, q.x + nx * r * inn + dx / l * 4, q.y + ny * r * inn + dy / l * 4, w, arm.side * 2.4);
   }
-  return g(s, { 'clip-path': clip });
+  return path(s, { fill: F.acc, 'clip-path': ctx.clip(d) });
 }
 function drawHeld(env, it, arm) {
   const { K } = env;
@@ -458,8 +520,14 @@ function drawWatch(env, arm) {
   const p = cutPolyline(arm.pts, arm.len - 9);
   const q = p[p.length - 1], q0 = p[p.length - 2];
   const ang = Math.atan2(q.y - q0.y, q.x - q0.x) * 180 / Math.PI;
-  const w = K.arm - 1;
-  return g(`<rect x="-6" y="${-w - 1.5}" width="12" height="${2 * w + 3}" rx="3" fill="${it.c2}" stroke="${lineOf(it.c2)}" stroke-width="1.6"/>`
-    + circ(0, 0, 6.6, { fill: it.c1, stroke: lineOf(it.c1), 'stroke-width': 1.8 }) + circ(0, 0, 4.6, { fill: '#fffaf0' }) + ln('M0,0L0,-3M0,0L2.4,0', '#3a2a3a', 1.1),
+  // a leather strap with its keeper, a round case with lugs and crown, ticks, hands, a small second dial
+  const w = K.arm - .4, c = it.c1, h = it.c2, cl = lineOf(c), hl = lineOf(h), th = lighten(h, .5);
+  const strap = smooth([[-5.6, -w - 1.6, 1], [0, -w - 2.8], [5.6, -w - 1.6, 1], [6, 0], [5.6, w + 1.6, 1], [0, w + 2.8], [-5.6, w + 1.6, 1], [-6, 0]]);
+  const hour = a => [r2(Math.cos(a) * 4.9), r2(Math.sin(a) * 4.9), r2(Math.cos(a) * 5.9), r2(Math.sin(a) * 5.9)];
+  const ticks = Array.from({ length: 12 }, (_, i) => { const [a, b, x, y] = hour(i * Math.PI / 6); return `M${a},${b}L${x},${y}`; }).join('');
+  return g(bit(ctx, strap, h, { sw: 1.9, edge: .7, extra: stitch(`M-3.6,${-w - 1}V-9M3.6,${-w - 1}V-9M-3.6,9V${w + 1}M3.6,9V${w + 1}`, th, .85) + path(`M-9,${w * .5}H9V${w + 5}H-9Z`, shadowFill(.12)) })
+    + path('M-5.4,-9.6h3v4h-3zM2.4,-9.6h3v4h-3zM-5.4,5.6h3v4h-3zM2.4,5.6h3v4h-3z', { fill: c, stroke: cl, 'stroke-width': 1.1 }) + path('M7.6,-1.9h3.4v3.8h-3.4z', { fill: c, stroke: cl, 'stroke-width': 1.2 })
+    + circ(.6, .9, 9, { fill: cl }) + circ(0, 0, 8.6, { fill: c, stroke: cl, 'stroke-width': 1.6 }) + path('M-7.4,-1.6A7.6,7.6 0 0 1 .4,-7.5', { fill: 'none', stroke: '#fff4cc', 'stroke-width': 1.3, 'stroke-linecap': 'round' }) + circ(0, 0, 6.6, { fill: '#fffaf0', stroke: cl, 'stroke-width': .9 })
+    + evenLine(ticks, '#4a3a3a', .7) + circ(-2.6, 0, 1.6, { fill: 'none', stroke: '#b8a98f', 'stroke-width': .6 }) + evenLine('M0,0L2.2,-2.6', '#2a2233', 1.3) + evenLine('M0,0L4.4,1.4', '#2a2233', .9) + circ(0, 0, .9, { fill: '#c9374b' }) + path('M-4.6,-2.6Q-3.4,-4.8 -.8,-5.2L-3.6,1Z', { fill: '#fff', opacity: .6 }),
     { transform: `translate(${r1(q.x)},${r1(q.y)}) rotate(${r1(ang)})` });
 }

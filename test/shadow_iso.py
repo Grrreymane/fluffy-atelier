@@ -80,7 +80,9 @@ with sync_playwright() as p:
         for who, wear in BEST.items():
             g.evaluate("g => { const b = document.createElement('button'); b.dataset.invite = g; document.querySelector('#shop').appendChild(b); b.click(); b.remove(); }", who)
             for id in wear: g.wait_for_function("SHOP_UI.state.phase === 'try' && !SHOP_UI.state.busy"); g.evaluate("id => document.querySelector(`.ware[data-i=${id}]`).click()", id)
-            g.wait_for_timeout(500); g.evaluate("document.getAnimations().forEach(a => { a.pause(); a.currentTime = 300; })"); g.wait_for_timeout(120)
+            g.wait_for_timeout(500)
+            # idle animations stop at the same moment in both builds, one-off ones are over (else they differ by how fast the page was)
+            g.evaluate("document.getAnimations().forEach(a => { if (a.effect.getComputedTiming().iterations === Infinity) { a.pause(); a.currentTime = 300; } else a.finish(); })"); g.wait_for_timeout(120)
             guest[(k, who)] = Image.open(io.BytesIO(g.screenshot())).convert('RGB')
         ctx.close()
     b.close()
@@ -98,6 +100,9 @@ d = blobs(rack['white'], rack['none']); rows = (len(goods) + 9) // 10
 rack_bad = [q for i, q in enumerate(goods) if d.crop((i % 10 * 150, i // 10 * 180, i % 10 * 150 + 150, i // 10 * 180 + 180)).getbbox()]
 room_bad = d.crop((0, rows * 180, 1500, d.height)).getbbox()
 print(f'{len(goods)} garments without an animal in them: {len(rack_bad)} with problems', rack_bad[:12], '; interior', room_bad or 'fine')
-guest_bad = [(g, blobs(guest[('white', g)], guest[('none', g)]).getbbox()) for g in BEST if blobs(guest[('white', g)], guest[('none', g)]).getbbox()]
+guest_bad = []
+for g in BEST:   # the page scales the guest to fractions of a pixel, so a handful of edge pixels may differ between two loads
+    e = blobs(guest[('white', g)], guest[('none', g)])
+    if e.histogram()[255] > 12: guest_bad.append((g, e.getbbox()))
 print(f'{len(BEST)} customers in the shop: {len(guest_bad)} with problems', guest_bad)
 raise SystemExit(1 if bad or live_bad or rack_bad or room_bad or guest_bad else 0)

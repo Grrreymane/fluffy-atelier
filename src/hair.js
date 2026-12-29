@@ -1,11 +1,12 @@
 /* ===== hair.js — 前发 / 后发 (front hair and back hair) =====
-   前发 (front hair): '天然' keeps the species' own little tuft; the six short styles are traced from the hairstyle
-   reference sheet (hair_data.js) on the fox head and moved onto the wearer's skull (TOON_HEADS), so one drawing fits
-   all seven species. They are drawn over the face and brows (layer hairFront).
+   前发 (front hair): '天然' keeps the species' own little tuft; the six short styles are drawn by hand after the
+   hairstyle reference sheet (hair_data.js) on the fox head and moved onto the wearer's skull (TOON_HEADS), so one
+   drawing fits all seven species. They are drawn over the face and brows (layer hairFront).
    后发 (back hair): long hair hanging behind the head, body and arms (layer hairBack, in head coordinates and bobbing
-   with the head). Only its outline is traced from the long-hair references; it is shaded with one top-to-bottom
-   gradient. A back style can only be worn together with a front style.
-   Look: one ink line, flat fill in the fur colour, darker strands and cel shadow inside, no white shine. */
+   with the head): one shape, darkest behind the body, with a few strands where its locks part. A back style can only
+   be worn together with a front style.
+   Look: locks lying over one another in the fur colour, ink that thins out where a lock grows out of the fur, a few
+   strands and cel shadow inside, no white shine, and a shadow on the forehead under the fringe. */
 const HAIRS = [];
 const HAIR_INDEX = {};
 const HAIR_STYLES = {};
@@ -27,44 +28,17 @@ function hairFit(st, K) {
 }
 const hairInk = F => mix(F.main, F.line, .62);
 
-/* move a point traced on the fox head onto the wearer's skull: offsets inside the skull scale with its width,
-   hair beyond the skull keeps its overhang, and the crown follows the skull top */
+/* move a point drawn on the fox head onto the wearer's skull: first up or down, so the crown sits on the crown; then
+   sideways, offsets inside the skull scaled with its width there, hair beyond the skull keeping its overhang */
 function warpTo(H) {
   if (H.kind === 'fox') return p => p;
   const Tf = TOON_HEADS.fox.right[0][1], dT = H.T - Tf;
   return ([x, y, c]) => {
-    const yy = clamp(y, Tf, 290), sf = skullX('fox', yy) - 200, sk = skullX(H.kind, yy) - 200;
-    const d = x - 200, ad = Math.abs(d);
-    const nd = ad <= sf ? ad * sk / sf : sk + (ad - sf);
     const ny = y < 224 ? y + dT * clamp((224 - y) / (224 - Tf), 0, 1.3) : y;
+    const sf = skullX('fox', clamp(y, Tf, 290)) - 200, sk = skullX(H.kind, clamp(ny, H.T, 290)) - 200, d = x - 200, ad = Math.abs(d);
+    const nd = ad <= sf ? ad * sk / sf : sk + (ad - sf);
     return [r1(200 + Math.sign(d) * nd), r1(ny), c];
   };
-}
-/* a hand-inked stroke along a polyline: widest in the middle, tapering to points at both ends */
-function taperD(pts, w) {
-  const sp = samplePolyline(smoothPts(pts), 2.5, 4), n = sp.length;
-  if (n < 3) return '';
-  const N = normals(sp), L = [], R = [];
-  for (let i = 0; i < n; i++) {
-    const t = i / (n - 1), ww = w * Math.pow(Math.sin(Math.PI * t), .6);
-    L.push([sp[i].x + N[i].x * ww, sp[i].y + N[i].y * ww]); R.push([sp[i].x - N[i].x * ww, sp[i].y - N[i].y * ww]);
-  }
-  return smooth([[sp[0].x, sp[0].y, 1], ...L.slice(1, -1), [sp[n - 1].x, sp[n - 1].y, 1], ...R.slice(1, -1).reverse()]);
-}
-/* Catmull-Rom points of an open polyline (so a simplified trace bends smoothly) */
-function smoothPts(pts) {
-  if (pts.length < 3) return pts;
-  const out = [];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
-    for (let k = 0; k < 4; k++) {
-      const t = k / 4, t2 = t * t, t3 = t2 * t;
-      const f = (a, b, c, d) => .5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
-      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
-    }
-  }
-  out.push(pts[pts.length - 1]);
-  return out;
 }
 /* x of the left- or rightmost crossing of the polygons at height y (null if none) */
 function polyEdgeX(polys, y, side) {
@@ -97,44 +71,30 @@ function gapFill(H, polys, F) {
 }
 
 /* ---------- 前发 ---------- */
-/* a traced front style: the traced silhouette with the traced shading, strand strokes and inner ink lines inside it
-   (all closed shapes, so the hand-drawn taper of each stroke survives), plus optional hand-placed lines L
-   (L.s strands, L.k ink lines). D.open lists edges that melt into the forehead: no outline is drawn along them. */
-function tracedHair(ctx, F, H, D, L = {}, o = {}) {
-  const w = warpTo(H), P = pts => pts.map(w), shapes = list => list.map(s => smooth(P(s))).join('');
-  let inner = '';
-  if (D.shadows) inner += path(shapes(D.shadows), shadowFill(o.shadow ?? .22));
-  if (D.strands) inner += path(shapes(D.strands), { fill: hairInk(F) });
-  if (D.inks) inner += path(shapes(D.inks), { fill: F.line });
-  if (L.s) inner += path(L.s.map(l => taperD(P(l), o.strandW ?? 2)).join(''), { fill: hairInk(F) });
-  if (L.k) inner += path(L.k.map(l => taperD(P(l), o.inkW ?? 2.1)).join(''), { fill: F.line });
-  let lineMask = null;
-  if (D.open) {
-    const k = ctx.next('ho');
-    ctx.def(k, `<mask id="__ID__" maskUnits="userSpaceOnUse" x="-100" y="-100" width="600" height="600"><rect x="-100" y="-100" width="600" height="600" fill="#fff"/>${D.open.map(l => `<path d="${smooth(P(l), false)}" fill="none" stroke="#000" stroke-width="9" stroke-linecap="round"/>`).join('')}</mask>`);
-    lineMask = ctx.url(k);
-  }
-  // where the hair stands off the side of the skull (the reference heads are rounder than ours), fill the gap
-  // underneath with fur so the hair sits on the head instead of floating over the ears
-  const fillUnder = o.fillGap === false ? '' : gapFill(H, D.outer.map(P), F);
-  return fillUnder + D.outer.map(pts => {
-    const sid = ctx.shape(smooth(P(pts)));
-    return g(use(sid, { fill: F.main }) + inner, { 'clip-path': ctx.clipUse(sid) })
-      + use(sid, Object.assign({ fill: 'none', stroke: F.line, 'stroke-width': 2.6, 'stroke-linejoin': 'round' }, lineMask ? { mask: lineMask } : {}));
-  }).join('');
+/* a front style: its locks (HAIR_LOCKS), the furthest first. Each has its fill with the shade and strands inside it,
+   then its ink; the next lock covers the ink of the one below. o.fillGap: see gapFill */
+function drawLocks(ctx, F, H, parts, o = {}, cut = null) {
+  const w = warpTo(H), P = L => L.map(w), line = L => smooth(P(L), false), shape = L => smooth(P(L)), lc = F.line, soft = mix(F.main, F.line, .52);
+  // hair is one flat colour, so its shade is worked out here: the shadow lilac multiplied in once and a half
+  const s1 = multiplyHex(F.main, SHADOW_TINT), deep = mix(s1, multiplyHex(s1, SHADOW_TINT), .55);
+  // a run of ink: full in the middle, thinning out over a, b units where it dies away in the hair; heavier on its lower right
+  const run = ([a, b, pts], sw) => { const d = penStroke(line(pts), sw - .7, { a, b, tip: .12 }); return path(d, { fill: lc, stroke: lc, 'stroke-width': .5, 'stroke-linejoin': 'round', transform: 'translate(.45,.65)' }) + path(d, { fill: lc, stroke: lc, 'stroke-width': .7, 'stroke-linejoin': 'round' }); };
+  const shapes = parts.map(q => shape(q.d));
+  const under = o.fillGap === false ? '' : gapFill(H, parts.map(q => P(q.d)), F);
+  const cast = g(g(g(shapes.map(d => path(d, { fill: SHADOW_TINT, transform: 'translate(1.4,6)' })).join(''), { 'clip-path': cut }), { opacity: shadowAt(.13) }), { 'clip-path': ctx.clip(toonHeadPath(H.kind, '_hat', [])), style: MULTIPLY });
+  return { cast, front: under + parts.map((q, i) => {
+    const sid = ctx.shape(shapes[i]);
+    let s = use(sid, { fill: q.dark ? deep : F.main });
+    if (q.s) s += path(q.s.map(shape).join(''), { fill: deep });
+    if (q.t) s += path(q.t.map(([sw, L]) => penStroke(line(L), sw * 1.4, { tip: .1, a: 24, b: 24 })).join(''), { fill: q.dark ? lc : soft });
+    s = g(s + (q.k || []).map(r => run(r, 2.2)).join(''), { 'clip-path': ctx.clipUse(sid) });
+    return s + (q.o ? q.o.map(r => run(r, q.dark ? 2 : 2.6)).join('') : use(sid, { fill: 'none', stroke: lc, 'stroke-width': 2.6, 'stroke-linejoin': 'round' }));
+  }).join('') };
 }
 
 hairDef('none', '天然', []);
-/* 慵懒中分: curtain fringe parted in the middle; each side sweeps out and flicks up past the cheek.
-   Its strand and ink lines were placed by hand on the tracing. */
-const CURTAIN_LINES = {
-  s: [[[154.4, 130.8], [165.4, 119.3], [179, 112.5], [199.3, 108.8]], [[148, 140.7], [140, 151.2], [129.8, 161.4], [118, 171.5]],
-    [[151.9, 176.6], [143.4, 186.8], [134.1, 196.1]], [[220.3, 125.8], [228.8, 117.6], [242.4, 115.3], [254.2, 120.7], [260.2, 126.6]],
-    [[278.8, 152.9], [286.4, 163.9], [296.6, 174.9], [305.1, 182.5]], [[261.9, 186.8], [266.1, 195.3]]],
-  k: [[[96.8, 196.6], [104.4, 198.6], [118, 200.7], [131.5, 200.3]], [[215.3, 125.8], [214.8, 138], [213.4, 149.5]]],
-};
-const frontStyle = (key, lines, o) => (ctx, st, F, H) => ({ front: tracedHair(ctx, F, H, HAIR_TRACE[key], lines, o) });
-hairDef('curtain', '慵懒中分', ['casual', 'vintage', 'street', 'cool'], { lift: 10, draw: frontStyle('curtain', CURTAIN_LINES, { fillGap: false }) });
+const frontStyle = (key, o) => (ctx, st, F, H, cut) => drawLocks(ctx, F, H, HAIR_LOCKS[key], o, cut);
+hairDef('curtain', '慵懒中分', ['casual', 'vintage', 'street', 'cool'], { lift: 10, draw: frontStyle('curtain', { fillGap: false }) });
 hairDef('swirl', '奶油旋卷', ['vintage', 'classic', 'elegant', 'preppy'], { lift: 16, draw: frontStyle('swirl') });
 hairDef('sweep', '轻盈侧扫', ['preppy', 'casual', 'office', 'sweet'], { lift: 8, draw: frontStyle('sweep') });
 hairDef('shag', '层叠短绒', ['street', 'casual', 'cool', 'sporty'], { lift: 10, draw: frontStyle('shag') });
@@ -142,7 +102,7 @@ hairDef('swept', '疾风后掠', ['cool', 'street', 'sporty', 'party'], { lift: 
 hairDef('cloud', '云朵刘海', ['cute', 'sweet', 'fantasy', 'casual'], { lift: 10, draw: frontStyle('cloud') });
 
 /* ---------- 后发 ---------- */
-/* traced (fox, girl) coordinates -> the wearer: around the head follow the skull, below the neck follow the body width */
+/* drawn (fox, girl) coordinates -> the wearer: around the head follow the skull, below the neck follow the body width */
 function warpBack(H) {
   const sk = warpTo(H), K = H.K;
   const kBody = (Math.max(K.hi, K.ch) + K.arm + 24) / 84;           // how far out the hanging arms are, vs the girl body
@@ -152,45 +112,49 @@ function warpBack(H) {
     return [r1(lerp(200 + (x - 200) * f, a[0], wHead)), r1(lerp(y, a[1], wHead)), c];
   };
 }
-/* the skull cap of the back hair: a dome behind the head that meets the traced sheet where the sheet's (cut-off)
+/* the skull cap of the back hair: a dome behind the head that meets the sheet of hair where the sheet's (cut-off)
    top begins, exactly as wide as the sheet there, its sides running down into the sheet */
 const BACK_TOP = 205, BACK_JOIN = 212;
-function backCap(H, polys) {
+function backCap(H, polys, hat) {
   const T = TOON_HEADS[H.kind].right[0][1] - 7;
   let half = 0;
   for (const y of [BACK_TOP + 1, (BACK_TOP + BACK_JOIN) / 2, BACK_JOIN]) for (const sd of [-1, 1]) { const x = polyEdgeX(polys, y, sd); if (x !== null) half = Math.max(half, Math.abs(x - 200)); }
   half = Math.max(half, skullX(H.kind, BACK_JOIN) - 200 + 8);
-  // the sheet flares out below the head: if the dome stayed as narrow as the sheet's top, the hair's outer edge
-  // curved in to the cheek with a notch under the front hair. So the dome is as wide as the sheet gets just below
-  // (per side), and each side runs straight down until it meets the sheet
+  // the dome is as wide as the sheet gets just below its top (per side), and each side runs straight down until it
+  // meets the sheet: narrower, the hair's outer edge would curve in to the cheek under the front hair
   const side = sd => { let w = half, yMeet = BACK_JOIN + 12;
-    for (let y = BACK_JOIN; y <= 262; y += 3) { const x = polyEdgeX(polys, y, sd); if (x === null) continue; const ww = Math.abs(x - 200);
+    for (let y = BACK_JOIN; y <= 236; y += 3) { const x = polyEdgeX(polys, y, sd); if (x === null) continue; const ww = Math.abs(x - 200);
       if (ww > w) { w = ww; yMeet = y + 4; } }
     return { w, yMeet }; };
   const L = side(-1), R = side(1);
+  if (hat) {   // held together by the hat: it comes out under its edge and spreads to its full width
+    const y0 = HAIR_CUT + 14, w = skullX(H.kind, y0) - 200, run = (q, sd) => [[w - 4, y0 - 14, 1], [lerp(w, half, .62), lerp(y0, BACK_TOP, .46)], [half + .8, BACK_TOP], [q.w, q.yMeet, 1]].map(([a, y, c]) => [r1(200 + sd * a), r1(y), c]);
+    return smooth([...run(L, -1).reverse(), ...run(R, 1), [r1(200 + R.w - 14), R.yMeet + 10, 1], [r1(200 - L.w + 14), L.yMeet + 10, 1]]);
+  }
   const b = BACK_JOIN - T, pts = [];
   for (let i = 0; i <= 16; i++) { const a = Math.PI * i / 16, w = i < 8 ? L.w : i > 8 ? R.w : (L.w + R.w) / 2; pts.push([r1(200 - Math.cos(a) * w), r1(BACK_JOIN - Math.sin(a) * b)]); }
   return smooth([[r1(200 - L.w), L.yMeet, 1], ...pts, [r1(200 + R.w), R.yMeet, 1], [r1(200 + R.w - 14), R.yMeet + 10, 1], [r1(200 - L.w + 14), L.yMeet + 10, 1]]);
 }
 
-/* the back hair: the traced sheet (its flat cut-off top hidden under the skull cap) and the cap, filled as one shape
+/* the back hair: the sheet (its flat cut-off top hidden under the skull cap) and the cap, filled as one shape
    (outlines under the fills, so no seam shows). It is behind the head and body, so all of it is in shadow: the
    colour multiplied by the shadow lilac once (worked out here, as the hair is one flat colour); towards the
    middle, behind the body, it deepens to a second multiply:
    darkest in the middle, lighter towards the outer edges */
-function tracedBack(ctx, F, H, D) {
+function drawBack(ctx, F, H, D, hat) {
   const w = warpBack(H);
-  const polys = D.outer.map(p => p.map(w));
-  const sheet = polys.map(p => smooth(p)), cap = backCap(H, polys);
+  const polys = [D.d.map(w)];
+  const sheet = polys.map(p => smooth(p)), cap = backCap(H, polys, hat);
   const half = r1(Math.max(...polys.flat().map(p => Math.abs(p[0] - 200))));
   const s1 = multiplyHex(F.main, SHADOW_TINT), s2 = multiplyHex(s1, SHADOW_TINT);
   const gid = ctx.def(`bhg-${half}-${s1.slice(1)}`, `<linearGradient id="__ID__" gradientUnits="userSpaceOnUse" x1="${200 - half}" y1="0" x2="${200 + half}" y2="0"><stop offset="0" stop-color="${s1}"/><stop offset=".5" stop-color="${s2}"/><stop offset="1" stop-color="${s1}"/></linearGradient>`);
   const ink = d => path(d, { fill: 'none', stroke: F.line, 'stroke-width': 5.2, 'stroke-linejoin': 'round' });
   const fill = d => path(d, { fill: `url(#${gid})` });
   const below = ctx.clip(`M-300,${BACK_TOP}H700V1400H-300Z`);
-  return ink(cap) + g(sheet.map(ink).join(''), { 'clip-path': below }) + fill(cap) + g(sheet.map(fill).join(''), { 'clip-path': below });
+  const strands = path(D.k.map(L => penStroke(smooth(L.map(w), false), 2.2, { a: 0, b: 60, tip: .1 })).join(''), { fill: mix(s2, F.line, .5), opacity: .75 });
+  return ink(cap) + g(sheet.map(ink).join(''), { 'clip-path': below }) + fill(cap) + g(sheet.map(fill).join(''), { 'clip-path': below }) + strands;
 }
-const backStyle = key => (ctx, st, F, H) => tracedBack(ctx, F, H, HAIR_BACK_TRACE[key]);
+const backStyle = key => (ctx, st, F, H, hat) => drawBack(ctx, F, H, HAIR_BACK[key], hat);
 backDef('none', '无', []);
 backDef('straight', '柔顺长直', ['elegant', 'sweet', 'classic', 'preppy'], backStyle('straight'));
 backDef('wavy', '蓬松长卷', ['sweet', 'elegant', 'vintage', 'party'], backStyle('wavy'));
@@ -204,22 +168,21 @@ function drawHair(env, add) {
   const S = st.hair && HAIR_STYLES[st.hair.id];
   if (!S) return;
   const H = hairFit(st, K);
-  const front = S.draw(ctx, st, F, H).front;
-  const back = wearsBackHair(st) ? BACK_INDEX[st.backHair.id].draw(ctx, st, F, H) : '';
-  const hat = st.wear && st.wear.hat && ITEM_INDEX.hat[st.wear.hat.id];
+  const hat = st.wear && st.wear.hat && ITEM_INDEX.hat[st.wear.hat.id], covered = !!(hat && hat.covers);
   // under a hat that covers the head the top of the hair is tucked inside it. The cut runs level across the skull
   // under the hat, then slopes down and out past the skull's sides, so the side tufts tuck up under the hat's edge
   // instead of poking out beside it with a flat top; where the cut crosses the hair it gets the hair's ink line
   let cut = null, cutInk = '';
-  if (hat && hat.covers) {
+  if (covered) {
     const y0 = HAIR_CUT + 14, w = skullX(H.kind, y0) - 200 + 1;
     const edge = `M${r1(200 - w - 34)},${y0 + 90}L${r1(200 - w)},${y0}L${r1(200 + w)},${y0}L${r1(200 + w + 34)},${y0 + 90}`;
     cut = ctx.clip(edge + 'L700,1400L-300,1400Z');
-    const D = HAIR_TRACE[st.hair.id];
-    if (D) { const wp = warpTo(H); cutInk = g(ln(edge, F.line, 5.2), { 'clip-path': ctx.clipAll(D.outer.map(q => smooth(q.map(wp)))) }); }
+    const D = HAIR_LOCKS[st.hair.id];
+    if (D) { const wp = warpTo(H); cutInk = g(ln(edge, F.line, 5.2), { 'clip-path': ctx.clipAll(D.map(q => smooth(q.d.map(wp)))) }); }
   }
+  const { front, cast } = S.draw(ctx, st, F, H, cut);
   const keep = (s, ink = '') => cut ? g(s + ink, { 'clip-path': cut }) : s;
-  if (back) add('hairBack', `<g class="headgrp"><g transform="${HEAD_TF}">${keep(back)}</g></g>`);
+  if (wearsBackHair(st)) add('hairBack', `<g class="headgrp"><g transform="${HEAD_TF}">${BACK_INDEX[st.backHair.id].draw(ctx, st, F, H, covered)}</g></g>`);
   let f = front;
   // round bear ears and the deer's side ears would vanish into the hair: they grow out through it, so draw them
   // again over the hair, except where the skull covers them
@@ -228,5 +191,5 @@ function drawHair(env, add) {
     ctx.def(k, `<mask id="__ID__" maskUnits="userSpaceOnUse" x="-100" y="-100" width="600" height="600"><rect x="-100" y="-100" width="600" height="600" fill="#fff"/><path d="${toonHeadPath(headKindOf(st), '_hat', [])}" fill="#000"/></mask>`);
     f += g(drawEars(ctx, st, F), { mask: ctx.url(k) });
   }
-  add('hairFront', keep(f, cutInk));
+  add('hairFront', cast + keep(f, cutInk));
 }
