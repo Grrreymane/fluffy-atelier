@@ -102,14 +102,14 @@ function upperD(F, o) {
   const { K, a, c, hw, aw } = F, X = F.o;
   const top = o.top, pointy = o.pointy;
   let inT, outT;
-  if (top < 656) { const e = legEdgeAt(K, top), fl = o.flare ?? 2.5; inT = e.i - fl; outT = e.o + fl; }
+  if (top < 656) { const e = legEdgeAt(K, top), under = K.legs && K.legs.hem > top + 14, fl = under ? Math.min(o.flare ?? 2.5, K.legs.ease * .6 - 1.4) : o.flare ?? 2.5; inT = e.i - fl; outT = e.o + fl; }
   else { inT = a - aw - (o.ankle ?? 2.5); outT = a + aw + (o.ankle ?? 2.5); }
   const w = pointy ? hw - 2.5 : hw;
   const pts = [[X(inT), top, 1]];
   if (top < 656) pts.push([X(o.straight ? inT : a - aw - 2.5), 664]);
-  pts.push([X(c - w + 3), 680], [X(c - w), 692], [X(c - w + 1.5), 701], [X(c - w + 4.5), 706, pointy ? 0 : 1]);
-  if (pointy) pts.push([X(c + 1.5), 712, 1]);
-  pts.push([X(c + w - 4.5), 706, pointy ? 0 : 1], [X(c + w - 1), 701], [X(c + w + .5), 692], [X(c + w - 2.5), 680]);
+  // an almond toe runs to a point; every other last is round and stands flat on its sole
+  if (pointy) pts.push([X(c - w + 2.5), 681], [X(c - w - .5), 692], [X(c - w + 2.5), 702], [X(c - w * .55), 709], [X(c + 1), 713.5, 1], [X(c + w * .57), 709], [X(c + w - 2), 702], [X(c + w + .5), 692], [X(c + w - 2.5), 681]);
+  else pts.push([X(c - w + 3), 680], [X(c - w), 692], [X(c - w + 1.5), 701], [X(c - w + 4.5), 706, 1], [X(c + w - 4.5), 706, 1], [X(c + w - 1), 701], [X(c + w + .5), 692], [X(c + w - 2.5), 680]);
   if (top < 656) pts.push([X(o.straight ? outT : a + aw + 2.5), 664]);
   pts.push([X(outT), top, 1]);
   if (o.dip) { const m = (inT + outT) / 2; pts.push([X(lerp(m, outT, .55)), top + o.dip * .72], [X(m), top + o.dip], [X(lerp(m, inT, .55)), top + o.dip * .72]); }
@@ -272,12 +272,11 @@ ITEMS.shoes.push(
   { id: 'heels', name: '尖头高跟鞋', c1: '#e8456b', pat: 'none', pc: '#ffffff', tags: ['elegant', 'party', 'office'],
     draw: (env, it) => shoePair(env, it, F => {
       const { ctx } = env, X = F.o, c = F.c, hw = F.hw;
-      const U = upperD(F, { top: 674, dip: 9, pointy: true, ankle: 1.5 });
-      const lc = lineOf(it.c1);
-      // slim heel showing behind the outer side, a lining edge along the low-cut throat
-      const heel = flat(`M${X(c + hw - 5)},686L${X(c + hw - 1)},686L${X(c + hw - 2.5)},711L${X(c + hw - 4.5)},711Z`, darken(it.c1, .25), lc, 1.6);
-      return heel + instep(env, F, U, 9) + upperPaint(ctx, U, it.c1, { pat: it.patUrl, F, extra: shoeShine(F, 'patent', it.c1, 693) })
-        + ln(`M${X(U.inT + 2)},${U.top + 1.5}Q${X((U.inT + U.outT) / 2)},${U.top + 11} ${X(U.outT - 2)},${U.top + 1.5}`, lighten(it.c1, .3), 1.1, { opacity: .7 });
+      const U = upperD(F, { top: 672, dip: 13, pointy: true, ankle: 1.5 }), m = (U.inT + U.outT) / 2;
+      // from the front the heel hides behind the foot: a low-cut throat with its lining edge, the point, a thin sole under it
+      const sole = ln(smooth([[X(c - hw + 5), 704.5], [X(c - hw * .52), 711], [X(c + 1), 715], [X(c + hw * .54), 711], [X(c + hw - 5), 704.5]], false), lineOf(it.c1), 3);
+      return instep(env, F, U, 12) + sole + upperPaint(ctx, U, it.c1, { pat: it.patUrl, F, extra: shoeShine(F, 'patent', it.c1, 695) + ln(`M${X(c)},${U.top + 17}Q${X(c + .6)},700 ${X(c + 1)},711`, lineOf(it.c1), 1.1, { opacity: .28 }) })
+        + ln(smooth([[X(U.inT + 2), U.top + 2.5], [X(lerp(m, U.inT, .55)), U.top + 11.6], [X(m), U.top + 15.4], [X(lerp(m, U.outT, .55)), U.top + 11.6], [X(U.outT - 2), U.top + 2.5]], false), lighten(it.c1, .34), 1.3, { opacity: .8 });
     }) },
   { id: 'sneaker', name: '老爹运动鞋', c1: '#fbfbfd', c2: '#7ec4ff', pat: 'none', pc: '#ffffff', tags: ['sporty', 'street', 'casual'],
     draw: (env, it) => shoePair(env, it, F => {

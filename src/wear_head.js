@@ -29,10 +29,11 @@ function hatPart(ctx, d, col, o = {}) {
   if (inner) s = g(s + inner, { 'clip-path': ctx.clipUse(sid) });
   return s + use(sid, { fill: 'none', stroke: o.line || lineOf(col), 'stroke-width': o.sw ?? 2.6, 'stroke-linejoin': 'round' });
 }
-/* soft shadow the hat casts on the face, just under its front edge (edge points left -> right), kept inside the head */
-function browShadow(ctx, H, edge, depth = 7, op = .13) {
+/* soft shadow the hat casts on the face, just under its front edge (edge points left -> right), kept inside the head.
+   Under a brim that ends on the forehead (short: true) it is a crescent that thins out towards the ends */
+function browShadow(ctx, H, edge, depth = 7, op = .13, short = false) {
   if (ctx.ghost) return '';   // no forehead under it
-  const lo = edge.slice().reverse().map(([x, y]) => [x + 2, y + depth]);
+  const lo = edge.map(([x, y], i) => [x + 2, y + depth * (short ? Math.sqrt(Math.sin(Math.PI * i / (edge.length - 1))) : 1)]).reverse();
   const d = smooth([[...edge[0], 1], ...edge.slice(1, -1), [...edge[edge.length - 1], 1], [...lo[0], 1], ...lo.slice(1, -1), [...lo[lo.length - 1], 1]]);
   return path(d, shadowFill(op, { 'clip-path': ctx.clip(H.headD) }));
 }
@@ -94,7 +95,7 @@ ITEMS.hat.push(
       const bw = w * .78;
       const brim = smooth([[200 - bw, 162, 1], [200, 159], [200 + bw, 162, 1], [200 + bw * .55, 175.5], [200, 179], [200 - bw * .55, 175.5]]);
       const brimStitch = stitch(smooth([[200 - bw + 7, 166], [200, 175], [200 + bw - 7, 166]], false), lighten(c, .3), 1);
-      return browShadow(ctx, H, bowEdge(200 - bw + 4, 200 + bw - 4, 172, 6.5), 8, .15)
+      return browShadow(ctx, H, bowEdge(200 - bw - 1, 200 + bw + 1, 164, 15), 8, .15, true)
         + hatPart(ctx, brim, shadeOf(c, .06), { pat: it.patUrl, shade: [5, -4, .2], after: brimStitch })
         + hatPart(ctx, crown, c, { pat: it.patUrl, lit: [8, 9, .13], shade: [10, 5, .15], after: seams })
         + circ(200, r1(top[1] + 1), 4.6, { fill: c, stroke: lc, 'stroke-width': 1.8 });
@@ -111,7 +112,7 @@ ITEMS.hat.push(
       const bandStitch = stitch(smooth([[200 - bw + 3, 158], [200, 148], [200 + bw - 3, 158]], false), lighten(c, .4), 1) + stitch(smooth([[200 - bw + 3, 164], [200, 155], [200 + bw - 3, 164]], false), lighten(c, .4), 1);
       const vw = w * .82;
       const visor = smooth([[200 - vw, 163, 1], [200, 157], [200 + vw, 163, 1], [200 + vw * .55, 172], [200, 175.5], [200 - vw * .55, 172]]);
-      return browShadow(ctx, H, bowEdge(200 - vw + 3, 200 + vw - 3, 170, 5.5), 8, .15)
+      return browShadow(ctx, H, bowEdge(200 - vw - 1, 200 + vw + 1, 164, 11.5), 8, .15, true)
         + hatPart(ctx, crown, c, { pat: it.patUrl, lit: [8, 9, .12], shade: [10, 5, .15], after: pleats })
         + hatPart(ctx, band, c, { pat: it.patUrl, shade: [6, 3, .14], after: bandStitch })
         + hatPart(ctx, visor, darken(c, .12), { shade: [6, 3, .2], lit: [4, 5, .08] });

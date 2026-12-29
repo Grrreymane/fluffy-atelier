@@ -10,6 +10,7 @@ const LAYERS = ['bgBack', 'tail', 'hairBack', 'hood', 'armsBack', 'legs', 'socks
 /* the whole head (with hats/glasses) is drawn a little larger, pivoting on the chin */
 const HEAD_SCALE = 0.94, HEAD_Y = 283, HEAD_TF = `translate(200,${HEAD_Y}) scale(${HEAD_SCALE}) translate(-200,-290)`;
 const GLOVE_AT = .55;     // where the dark fur glove starts along the arm (0 = shoulder)
+const BODY_SLOTS = new Set(['top', 'dress', 'outer', undefined]);   // undefined: the base vest
 const HEAD_LAYERS = new Set(['ears', 'head', 'face', 'faceDeco', 'hairFront', 'brows', 'glasses', 'hat']);
 
 /* resolve an equipped item into a full "it" object with colors */
@@ -35,6 +36,7 @@ function renderCharacter(st, opts = {}) {
   const effTop = top || (!dress && !ghost ? itemOf('base', { id: 'basetank' }) : null);
   const effBottom = bottom || (!dress && !ghost ? itemOf('base', { id: 'baseshorts' }) : null);
   const env = { ctx, K, F, st, coverArms: !!(I.outer && I.outer.def.coversArms) };
+  env.bodyShapes = [];   // what the clothes on the body are painted with (see crossCut)
   const sleeveList = [effTop, dress, I.outer].filter(it => it && it.def.sleeve);
   env.sleeveSets = new Map([K.armL, K.armR].map(arm => [arm, visibleSleeves(arm, K, sleeveList)]));
   const masks = new Map();
@@ -49,8 +51,9 @@ function renderCharacter(st, opts = {}) {
     it.pc = it.pc || '#fff';
     it.patUrl = it.pat && it.pat !== 'none' ? ctx.pattern(it.pat, it.pc, it.c1) : null;
     PAINT_MASK = masks.get(it) || null;
+    ctx.painted = BODY_SLOTS.has(it.def.slot) ? env.bodyShapes : null;
     let r = it.def.draw(env, it) || '';
-    PAINT_MASK = null;
+    PAINT_MASK = ctx.painted = null;
     if (typeof r === 'string') r = { [defLayer]: r };
     if (it.def.slot === 'neck' && !ghost) for (const k of ['main', defLayer]) if (r[k]) r[k] = castShadow(ctx, r[k], ctx.clip(chest)) + r[k];
     for (const k in r) add(k === 'main' ? defLayer : k, r[k]);
@@ -82,7 +85,7 @@ function renderCharacter(st, opts = {}) {
   if (!ghost) add('legs', drawLegs(ctx, st, F, K, barePaws) + (barePaws ? '' : drawFeet(ctx, K, F.foot)));
   // where a bare arm meets the body the two share one outline: hide the torso outline over the shoulder caps
   const zx = K.sh - 16, box = 'x="-60" y="-60" width="520" height="840"';
-  const zone = ctx.def(`azone-${zx}`, `<clipPath id="__ID__" clipPathUnits="userSpaceOnUse"><path d="M-60,-60H${CX - zx}V351H-60ZM${CX + zx},-60H460V351H${CX + zx}Z"/></clipPath>`);
+  const ax = K.ch + 1, zone = ctx.def('tzone', `<clipPath id="__ID__" clipPathUnits="userSpaceOnUse"><path d="M-60,-60H${CX - zx}V350H${CX - ax + 1.8}L${CX - ax - 1.8},368H-60ZM${CX + zx},-60H460V368H${CX + ax + 1.8}L${CX + ax - 1.8},350H${CX + zx}Z"/></clipPath>`);
   const caps = [K.armL, K.armR].map(a => `<path d="${armShape(a, K).d}" fill="#000"/>`).join('');
   const tmask = ctx.def('tmask-' + ctx.next('t'), `<mask id="__ID__" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="#fff"/><g clip-path="url(#${zone})">${caps}</g></mask>`);
   if (!ghost) add('torso', drawTorso(ctx, st, F, K, `url(#${tmask})`));
@@ -237,19 +240,7 @@ function sleeveGeom(arm, K, P, wMax, outer) {
   Oc[Oc.length - 1].c = true; Ic[Ic.length - 1].c = true;
   const head = rounded ? [shIn] : [shIn, ...top.slice(1)];
   const pts = [...head, ...Oc, ...Ic.slice().reverse(), H.pit, H.pitIn];
-  // the part of the sleeve below arc length s0 as a plain tube, for the front pass of an arm that crosses the body
-  // (there the armhole closure above can fold back into view). It starts well above s0, where the front-pass clip
-  // cuts it off, and its outline is left open at that end, so neither the closing edge nor its ink can show.
-  const at = q => { let b = 0, bd = Infinity; for (let i = 0; i < n; i++) { const d2 = (sp[i].x - q.x) ** 2 + (sp[i].y - q.y) ** 2; if (d2 < bd) { bd = d2; b = i; } } return sp[b].s; };
-  const cut = s0 => {
-    const o = Oc.filter(q => at(q) >= s0 - 10), i2 = Ic.filter(q => at(q) >= s0 - 10);
-    if (o.length < 2 || i2.length < 2) return null;
-    const P2 = [Object.assign({}, o[0], { c: true }), ...o.slice(1), ...i2.slice().reverse()];
-    P2[P2.length - 1] = Object.assign({}, P2[P2.length - 1], { c: true });
-    const pts2 = P2.map(q => [q.x, q.y, q.c ? 1 : 0]);
-    return { d: smooth(pts2), open: smooth(pts2, false) };
-  };
-  return { d: smooth(pts.map(q => [q.x, q.y, q.c ? 1 : 0])), sp, O: Oc, I: Ic, L, cut };
+  return { d: smooth(pts.map(q => [q.x, q.y, q.c ? 1 : 0])), sp, O: Oc, I: Ic, L };
 }
 /* Mask pair used while painting a sleeved garment: 'hide' removes the garment outline where its own sleeves
    cover the armhole, 'seam' draws a thin armhole seam there instead. Only above the armpit and away from the collar. */
@@ -287,7 +278,6 @@ function drawArm(env, arm, sleeves, heldIt, add) {
   const isItemArm = heldIt && K.itemArm === arm;
   const ff = arm.frontFrom;
   const front = ff > 0;
-  const splitS = frontSplit(arm, K);
   const A = armShape(arm, K);
   const aid = ctx.shape(A.d);
   const glove = !!spc.paws;
@@ -329,30 +319,53 @@ function drawArm(env, arm, sleeves, heldIt, add) {
     return;
   }
   add('armsBack', back);
-  // front pass: the same drawing, clipped to the forearm and paw
-  // the clip must be wider than the widest sleeve, or the sleeve edge gets cut off where it meets the torso
-  const reach = Math.max(9, ...sleeves.map(it => { const P = sleeveParts(arm, K, it); return (P.sp.ease ?? 3) + (P.sp.flare || 0) + (P.sp.puff ? 14 : 0) + 5; }));
-  const foreClip = ctx.clipAll([armTube(arm, K, splitS, arm.len, t => A.wf(t) + reach, 'flat', 'round').d, A.pawClip]);
-  // an arm that crosses the body from the armpit (拿杯子) is cut just under it: there the sleeves are redrawn as plain tubes
-  const crossing = arm.cfg === 'cup';
-  const slF = crossing ? vis.map(v => { const c = v.G.cut(splitS); return c ? sleevePaint(ctx, c.d, c.open, v.it, v.P, arm, K, v.G) : ''; }).join('') : sl;
-  let fr = g(g(fur + slF, { opacity: .999 }), { 'clip-path': foreClip });
+  // front pass: the same drawing again, cut where the arm comes in front of the clothes
+  let foreClip, tie = '';
+  if (arm.cfg === 'cup' || arm.cfg === 'front') ({ clip: foreClip, tie } = crossCut(env, arm, A, vis, fur));
+  else {
+    // the clip must be wider than the widest sleeve, or the sleeve edge gets cut off where it meets the torso
+    const reach = Math.max(9, ...sleeves.map(it => { const P = sleeveParts(arm, K, it); return (P.sp.ease ?? 3) + (P.sp.flare || 0) + (P.sp.puff ? 14 : 0) + 5; }));
+    foreClip = ctx.clipAll([armTube(arm, K, arm.len * ff, arm.len, t => A.wf(t) + reach, 'flat', 'round').d, A.pawClip]);
+  }
+  let fr = g(g(fur + sl, { opacity: .999 }), { 'clip-path': foreClip }) + tie;
   if (isItemArm && heldIt.def.grip !== 'front') fr += drawHeld(env, heldIt, arm) + pawOver;
   add('armsFront', fr + watch);
 }
-/* where the front pass of an arm starts (arc length from the shoulder). Hands held together in front ('front' 捧手 /
-   捧花): the upper arm hangs clear of the body, so the arm comes in front of the clothes just above the elbow.
-   An arm raised across the chest ('cup' 拿杯子) is in front of the clothes from the armpit down; otherwise a straight
-   cut shows wherever the bodice hides the inside of the upper arm. The cut (square to the upper arm) passes just
-   under the armpit point, so the sleeve's whole inner edge is in front while its armhole corner stays behind. */
-function frontSplit(arm, K) {
-  if (arm.cfg === 'front') return Math.hypot(arm.E.x - arm.S.x, arm.E.y - arm.S.y) - 2;
-  if (arm.cfg !== 'cup') return arm.len * arm.frontFrom;
-  const { S, E } = arm, l = Math.hypot(E.x - S.x, E.y - S.y) || 1;
-  const pit = { x: CX + arm.side * (K.ch + 3), y: 351 };
-  const s = ((pit.x - S.x) * (E.x - S.x) + (pit.y - S.y) * (E.y - S.y)) / l - 1;
-  return clamp(s, 16, arm.len * arm.frontFrom);
+/* An arm that crosses the body (拿杯子, 捧手, 捧花): the upper arm hangs at the side, half behind the body; the forearm
+   comes across in front of it. In front is everything on the forearm's side of its own upper edge, with that edge
+   carried on past the crook of the elbow. Where it still runs over the body it is inked, so the side line of the
+   clothes ends on the edge of the forearm, as in a drawing, and there is no cut to see. */
+function crossCut(env, arm, A, vis, fur) {
+  const { ctx, K, F } = env;
+  // the piece that shows at the elbow: the outermost sleeve that reaches past it, or else the fur
+  const top = vis.filter(v => v.P.len > K.L1 + 6).pop();
+  const I = top ? top.G.I : arm.side > 0 ? A.L : A.R, n = I.length;
+  const dirOf = (a, b) => { const l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (b.x - a.x) / l, y: (b.y - a.y) / l }; };
+  // the forearm's upper edge, followed back from the cuff to the crook (it runs along the forearm but for a little taper)
+  let j = n - 1; while (j > 0) { const e = dirOf(I[j - 1], I[j]); if (e.x * arm.dir.x + e.y * arm.dir.y < .94) break; j--; }
+  const Q = I[j], f = Math.hypot(I[n - 1].x - Q.x, I[n - 1].y - Q.y) > 4 ? dirOf(Q, I[n - 1]) : arm.dir;
+  // n: from the arm outwards over that edge (up, towards the upper arm)
+  let u = { x: f.y, y: -f.x }; if (u.x * (arm.S.x - Q.x) + u.y * (arm.S.y - Q.y) < 0) u = { x: -u.x, y: -u.y };
+  const at = (a, b) => `${r1(Q.x + f.x * a + u.x * b)},${r1(Q.y + f.y * a + u.y * b)}`;
+  // (past the crook the cut stays just clear of the edge's own ink, and leaves room for a cuff that flares; the paw is whole)
+  const len = Math.hypot(I[n - 1].x - Q.x, I[n - 1].y - Q.y), rise = 2.2 + (top ? (top.P.sp.flare || 0) * .7 : 0);
+  const clip = ctx.clipAll([`M${at(0, 0)}L${at(-600, 0)}L${at(-600, -600)}L${at(600, -600)}L${at(600, rise)}L${at(len, rise)}L${at(len * .5, 1.5)}L${at(0, 1.5)}Z`, A.pawClip]);
+  const line = top ? lineOf(top.P.col) : F.limbLine, on = bodyClip(env);
+  if (!on || ctx.ghost && !top) return { clip, tie: '' };
+  return { clip, tie: g(path(`M${at(1.5, 0)}L${at(-46, 0)}`, { fill: 'none', stroke: line, 'stroke-width': top ? 2.6 : 2.7 }), { 'clip-path': on }) };
 }
+/* the outline of the clothes on the body as a clip: lines and straps that go round the body end where it does */
+function bodyClip(env) {
+  if (env.bodyClip === undefined) {
+    const { ctx } = env;
+    const ids = env.bodyShapes.filter(([, d]) => { const ys = (d.match(/-?\d+(\.\d+)?/g) || []).map(Number).filter((v, i) => i % 2); return Math.min(...ys) < 350 && Math.max(...ys) > 395; }).map(q => q[0]);
+    const k = 'body-clip'; if (ids.length) ctx.def(k, `<clipPath id="__ID__">${ids.map(id => `<use href="#${id}"/>`).join('')}</clipPath>`);
+    env.bodyClip = ids.length ? ctx.url(k) : '';
+  }
+  return env.bodyClip;
+}
+/* a strap that comes over a shoulder and goes on round the body: drawn past the edges, cut off by them */
+const onBody = (env, s) => bodyClip(env) ? g(s, { 'clip-path': bodyClip(env) }) : s;
 function sleevePaint(ctx, d, open, sl, P, arm, K, G) {
   const col = P.col, lc = lineOf(col);
   const sid = ctx.shape(d);

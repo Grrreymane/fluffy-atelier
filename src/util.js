@@ -64,10 +64,10 @@ function lineOf(hex) {
   const s2 = clamp(chroma * 1.25 + 0.14, 0, 0.88);
   return mix(fromHsl(hueToward(h, 285, chroma < 0.15 ? 0.6 : 0.18), s2, Math.max(0.08, l2)), INK_LINE, .8);
 }
-/* soft shadow tone */
+/* soft shadow tone: darker, and the deeper it is the more it leans towards violet (a faint one keeps its colour) */
 function shadeOf(hex, k = 0.18) {
-  const [h, s, l] = toHsl(hex);
-  return withL(hex, l * (1 - k), hueToward(h, 280, 0.1) - h, 1.08);
+  const [h, , l] = toHsl(hex), v = clamp(k / 0.18, 0, 1);
+  return withL(hex, l * (1 - k), hueToward(h, 280, 0.1 * v) - h, 1 + 0.08 * v);
 }
 const isLight = hex => toHsl(hex)[2] > 0.62;
 

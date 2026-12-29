@@ -89,13 +89,14 @@ function drawTail(ctx, st, F, K) {
   const A = tailAnchor(K);
   if (TOON_TAILS[sp.tail]) return drawToonTail(ctx, st, F, A);
   if (sp.tail === 'cat' || sp.tail === 'tiger') return drawToonLongTail(ctx, st, F, A);
-  // short tails peek out beside the hip
+  // short tails show beside the hip, in the gap between the paw and the leg
   const lc = F.line;
   let s = '';
   switch (sp.tail) {
-    case 'bunny': {
-      const pts = []; for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, r = i % 2 ? 15 : 19; pts.push([-12 + Math.cos(a) * r, -2 + Math.sin(a) * r, i % 2 === 0]); }
-      s += flat(smooth(pts), F.sub, lineOf(F.sub), 2.6);
+    case 'bunny': {   // a cotton puff: round tufts, uneven, with notches between them
+      const at = [0, .75, 1.62, 2.3, 3.1, 3.75, 4.55, 5.2, 5.75].map(a => [r1(-24 + Math.cos(a) * 16), r1(26 + Math.sin(a) * 16)]);
+      const puff = `M${at[0]}` + at.map((p, i) => { const q = at[(i + 1) % at.length], c = r1(Math.hypot(q[0] - p[0], q[1] - p[1]) * .56); return `A${c},${c} 0 0 1 ${q}`; }).join('') + 'Z';
+      s += paint(ctx, puff, F.sub, { shade: 'rad', sw: 2.6 }) + ln('M-37,22Q-33.5,18.5 -30,21.4M-32,33Q-28.5,29.6 -25,32.6', lineOf(F.sub), 1.4, { opacity: .45 });
       break;
     }
     case 'deer':
@@ -112,9 +113,14 @@ function drawTail(ctx, st, F, K) {
           + path(smooth([[4, -7], [-18, 1], [-44, 15], [-64, 37], [-72, 52, 1], [-54, 42], [-32, 24], [-12, 12], [2, 4]]), { fill: F.main });
         break;
       }
-      s += flat(smooth([[0, -8], [-14, -10], [-24, 2], [-20, 16, 1], [-8, 8], [2, 6]]), F.main, lc, 2.6) + path(smooth([[-6, 0], [-18, 4], [-18, 12, 1], [-8, 6]]), { fill: F.sub });
+      s += flat(smooth([[4, -8], [-14, -5], [-30, 6], [-39, 23], [-40, 34, 1], [-32, 30], [-28, 35, 1], [-20, 26], [-8, 16], [4, 10]]), F.sub, lineOf(F.sub), 2.6)
+        + path(smooth([[4, -7], [-14, -4], [-29, 7], [-37, 24], [-38.6, 30, 1], [-24, 21], [-8, 9], [4, 4]]), { fill: F.main });
       break;
-    case 'bear': s += circ(-8, 0, 12, { fill: st.fur.panda ? F.acc : F.main, stroke: lc, 'stroke-width': 2.6 }); break;
+    case 'bear': {
+      const c = st.fur.panda ? F.acc : F.main, a = 13.5;
+      s += paint(ctx, `M${-21 - a},26A${a},${a} 0 1 1 ${-21 + a},26A${a},${a} 0 1 1 ${-21 - a},26Z`, c, { shade: 'rad', sw: 2.6 });
+      break;
+    }
   }
   return g(g(s, { transform: `translate(${A.x},${A.y})` }), { class: 'tail', style: `transform-origin:${A.x}px ${A.y}px` });
 }
@@ -150,7 +156,7 @@ function drawLegs(ctx, st, F, K, bare = false) {
       const fid = ctx.shape(foot.d), fl = lineOf(F.foot);
       s += use(sid, { fill: 'none', stroke: F.limbLine, 'stroke-width': 5.4, 'stroke-linejoin': 'round' }) + use(fid, { fill: 'none', stroke: fl, 'stroke-width': 5.4, 'stroke-linejoin': 'round' })
         + g(use(sid, { fill: F.limb }) + m + rimShade(ctx, d), { 'clip-path': ctx.clipUse(sid) })
-        + g(use(fid, { fill: F.foot }) + path(`M${CX + sd * K.ac + K.aw - 2},640L${CX + sd * K.ac + K.aw + 30},640L${CX + sd * K.ac + K.aw + 30},720L${CX + sd * K.ac + 3},720Z`, shadowFill(.12)), { 'clip-path': ctx.clipUse(fid) })
+        + g(use(fid, { fill: F.foot }) + path(`M${CX + sd * K.ac + K.aw - 8.4},640L${CX + sd * K.ac + K.aw + 30},640L${CX + sd * K.ac + K.aw + 30},720L${CX + sd * K.ac + 3},720Z`, shadowFill(.15)), { 'clip-path': ctx.clipUse(fid) })
         + ln(foot.toes, fl, 2.1);
       continue;
     }

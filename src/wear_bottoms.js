@@ -11,7 +11,7 @@ function waistband(K, col, o = {}) {
 function pantsDetails(K, it, o = {}) {
   const lc = lineOf(it.c1), e = o.ease ?? 3;
   let s = '';
-  if (o.fly !== false) s += ln(`M${CX + 7},${424}V${470}Q${CX + 6},${480} ${CX},${484}`, lc, 1.5, { opacity: .6 });
+  if (o.fly !== false) s += ln(`M${CX + 7},424V450Q${CX + 6},461 ${CX},466`, lc, 1.5, { opacity: .6 });
   if (o.pockets !== false) {
     // the pocket mouth: a slim shadow just inside the curve, then the curve itself
     for (const s2 of [-1, 1]) { const X = d => r1(CX + s2 * d);
@@ -29,7 +29,7 @@ function pantsDetails(K, it, o = {}) {
     s += path(`M${X(a.i - e * .5 + 1)},572Q${X(m - 3)},575 ${X(m + 3)},581Q${X(m - 4)},579 ${X(a.i - e * .5 + 1)},576Z`, shadowFill(s2 > 0 ? .08 : .05))
       + ln(`M${X(a.i - e * .5 + 1)},572Q${X(m - 3)},575 ${X(m + 3)},581M${X(a.o + e - 1)},590Q${X(m + 6)},587 ${X(m + 1)},585`, lc, 1.2, { opacity: .32 });
   }
-  if (o.stitch) s += stitch(`M${CX + 11},424V468Q${CX + 10},482 ${CX + 2},486`, o.stitch, 1.2) + stitch(`M${CX - K.wa - e + 3},460L${CX - K.wa - e + 3},470M${CX + K.wa + e - 3},460L${CX + K.wa + e - 3},470`, o.stitch, 1.2);
+  if (o.stitch) s += stitch(`M${CX + 11},424V450Q${CX + 10},466 ${CX + 2},470`, o.stitch, 1.2);
   return s;
 }
 /* band across one pant leg between y0..y1 (for cuffs) */
@@ -104,7 +104,7 @@ ITEMS.bottom.push(
       };
       s += layer(524, 54, lighten(it.c1, .2), .95) + layer(512, 46, it.c1, .9) + layer(498, 36, lighten(it.c1, .35), .85);
       const r = rng(7); let sp = '';
-      for (let i = 0; i < 16; i++) sp += circ(CX - 70 + r() * 140, 440 + r() * 76, .9 + r() * 1.3, { fill: '#fff', opacity: .9 });
+      for (let i = 0; i < 18; i++) { const u = r() * 2 - 1, y = 438 + r() * 78; sp += circ(CX + u * (Math.max(K.hi, K.wa) + 3 + lerp(4, 50, (y - 436) / 88) - 7), y, .9 + r() * 1.3, { fill: '#fff', opacity: .9 }); }
       return s + sp + waistband(K, darken(it.c1, .05), { h: 10 });
     } },
   { id: 'denimshorts', name: '牛仔短裤', c1: '#77a1d6', pat: 'none', pc: '#ffffff', tags: ['casual', 'summer', 'street'],
@@ -117,8 +117,7 @@ ITEMS.bottom.push(
           + ln(`M${CX - K.wa + 4},${wY + 12}Q${CX - K.wa - 3},${wY + 30} ${CX - K.hi - e + 1},${wY + 36}M${CX + K.wa - 4},${wY + 12}Q${CX + K.wa + 3},${wY + 30} ${CX + K.hi + e - 1},${wY + 36}`, lc, 1.8)
           + ln(`M${CX + 8},${wY + 12}V${wY + 44}Q${CX + 8},${wY + 54} ${CX + 1},${wY + 58}`, lc, 1.6, { opacity: .7 })
           + stitch(`M${CX + 12},${wY + 13}V${wY + 44}Q${CX + 12},${wY + 58} ${CX + 2},${wY + 62}`, '#e8c26a', 1.1)
-          + path(`M${CX + K.wa - 14},${wY + 16}h9v8h-9z`, { fill: 'none', stroke: lc, 'stroke-width': 1.3, opacity: .6 })
-          + path(`M${CX - K.hi - 20},${hem - 30}L${CX - 8},${hem - 42}L${CX - 4},${hem - 30}Z`, shadowFill(.08)) });
+ });
       let cuffs = '';
       for (const s2 of [-1, 1]) cuffs += pantCuff(K, hem - cuffH, hem + 1, e + 1.5, 5, hem, s2, cuffC, { inner: '' }) + ln(`M${CX + s2 * (legEdgeAt(K, hem - 7).i + 1)},${hem - 7}L${CX + s2 * (legEdgeAt(K, hem - 7).o + e + 6)},${hem - 7}`, lineOf(cuffC), 1.3, { opacity: .55 });
       return body + cuffs + waistband(K, it.c1, { y: wY, ease: e, loops: true, button: '#d9b45c' });
@@ -259,7 +258,7 @@ ITEMS.bottom.push(
 
 /* ---------- one-pieces ---------- */
 function bodice(env, it, o = {}) {
-  return garment(env, it, topRight(env.K, Object.assign({ hem: 430, ease: 3, fit: 'fitted' }, o)), o);
+  return garment(env, it, topRight(env.K, Object.assign({ hem: 422, ease: 3, fit: 'fitted', seam: true }, o)), o);
 }
 ITEMS.dress.push(
   { id: 'ballgown', name: '公主蓬蓬裙', c1: '#ffb3cf', c2: '#fff0f6', pat: 'none', pc: '#ffffff', tags: ['fantasy', 'party', 'elegant', 'cute'],
@@ -277,9 +276,9 @@ ITEMS.dress.push(
       let ruff = '';
       for (let x = CX - hx + 8; x < CX + hx - 8; x += 18) ruff += `M${x},${hem - 22}q9,12 18,0`;
       const r = rng(11); let sp = '';
-      for (let i = 0; i < 22; i++) sp += path(starD(CX - hx * .8 + r() * hx * 1.6, 470 + r() * 200, 1.8 + r() * 2.4, .4, 4), { fill: '#fff', opacity: .85 });
+      for (let i = 0; i < 22; i++) { const u = r() * 2 - 1, y = 470 + r() * 200; sp += path(starD(CX + u * (lerp(K.hi, hx, (y - 440) / (hem - 440)) - 9), y, 1.8 + r() * 2.4, .4, 4), { fill: '#fff', opacity: .85 }); }
       const skirt = paint(ctx, smooth(pts), it.c1, { pat: it.patUrl, shade: 'skirt', extra: ln(folds, lineOf(it.c1), 1.5, { opacity: .4 }) + ln(ruff, it.c2, 3, { opacity: .9 }) + sp });
-      const body = bodice(env, it, { neck: 'scoop', sleeveless: false, hem: 432 });
+      const body = bodice(env, it, { neck: 'scoop', hem: 421 });
       const bow = flat(smooth([[CX, 428], [CX - 22, 416], [CX - 26, 438, 1], [CX - 6, 432], [CX - 14, 458, 1], [CX, 438], [CX + 14, 458, 1], [CX + 6, 432], [CX + 26, 438, 1], [CX + 22, 416]]), it.c2, lineOf(it.c2), 2.2) + circ(CX, 430, 5, { fill: it.c2, stroke: lineOf(it.c2), 'stroke-width': 2 });
       return skirt + body + bow;
     } },
@@ -302,14 +301,14 @@ ITEMS.dress.push(
       for (let x = CX - hxL + 2; x < CX + hxL - 2; x += 9) lace += `M${x},${hem + 2}a4.5,4.5 0 0,0 9,0`;
       const s = tier(hem + 6, 54, it.c2) + tier(hem, 50, it.c1) + ln(lace, '#fff', 2.4) + tier(520, 40, lighten(it.c1, .2));
       const lc = lineOf(it.c1);
-      const body = bodice(env, it, { neck: 'square', hem: 432 }) + ln(`M${CX - 22},326H${CX + 22}`, '#fff', 3) + ln(`M${CX},330V420`, lc, 1.2, { opacity: .5 });
+      const body = bodice(env, it, { neck: 'square', hem: 422 }) + ln(`M${CX - 22},326H${CX + 22}`, '#fff', 3) + ln(`M${CX},330V420`, lc, 1.2, { opacity: .5 });
       const bow = (y, sc) => flat(smooth([[CX, y], [CX - 16 * sc, y - 9 * sc], [CX - 18 * sc, y + 8 * sc, 1], [CX - 4, y + 3], [CX - 10 * sc, y + 22 * sc, 1], [CX, y + 6], [CX + 10 * sc, y + 22 * sc, 1], [CX + 4, y + 3], [CX + 18 * sc, y + 8 * sc, 1], [CX + 16 * sc, y - 9 * sc]]), it.c2, lineOf(it.c2), 2) + circ(CX, y + 1, 3.6 * sc, { fill: it.c2, stroke: lineOf(it.c2), 'stroke-width': 1.6 });
       return s + body + bow(334, 1) + bow(372, .8) + bow(404, .7);
     } },
   { id: 'slip', name: '吊带长裙', c1: '#c4b0f0', pat: 'none', pc: '#ffffff', tags: ['elegant', 'party', 'summer'],
     draw: (env, it) => {
       const { K, ctx } = env;
-      const R = topRight(K, { neck: 'v', vDepth: 336, sleeveless: true, strap: 3, hem: 452, ease: 3 }).slice(0, -2);
+      const R = topRight(K, { neck: 'v', vDepth: 336, sleeveless: true, strap: 3, chest: true, ease: 3 });
       const hx = Math.max(K.hi, K.wa) + 3;
       const pts = [...R, [CX + K.wa + 3, 412], [CX + hx + 2, 456], [CX + hx + 18, 600], [CX + hx + 24, 684, 1], [CX, 688]];
       const lc = lineOf(it.c1);
@@ -330,7 +329,7 @@ ITEMS.dress.push(
       const { K, ctx } = env;
       const gold = '#f2c75c';
       const hx = Math.max(K.hi, K.wa) + 3;
-      const R = topRight(K, { neck: 'turtle', hem: 452, ease: 3 }).slice(0, -2);
+      const R = topRight(K, { neck: 'turtle', chest: true, ease: 3 });
       const pts = [...R, [CX + K.wa + 3, 412], [CX + hx + 1, 456], [CX + hx - 2, 540], [CX + hx - 6, 596, 1], [CX, 598]];
       const lc = lineOf(it.c1);
       const w = K.neck + 4;
@@ -358,7 +357,7 @@ ITEMS.dress.push(
       const collar = flat(S([[CX, 346, 1], [CX + 16, 326], [CX + K.neck + 6, 298, 1], [CX + K.sh, 318], [CX + K.sh + 4, 336, 1], [CX + 20, 348]]), it.c2, lineOf(it.c2), 2.2);
       const brooch = path(heartD(CX, 352, 10), { fill: '#ff4f8b', stroke: lineOf('#ff4f8b'), 'stroke-width': 2 }) + path(starD(CX - 3, 348, 3, .4, 4), { fill: '#fff' });
       const bowBack = flat(smooth([[CX, 420], [CX - 34, 404], [CX - 40, 432, 1], [CX - 8, 426], [CX - 22, 470, 1], [CX, 432], [CX + 22, 470, 1], [CX + 8, 426], [CX + 40, 432, 1], [CX + 34, 404]]), it.pc, lineOf(it.pc), 2.2);
-      return sk + bodice(env, it, { neck: 'v', vDepth: 350, hem: 432 }) + collar + bowBack + brooch;
+      return sk + bodice(env, it, { neck: 'v', vDepth: 350, hem: 422 }) + collar + bowBack + brooch;
     } },
   { id: 'boiler', name: '连体工装服', c1: '#3e4f6e', pat: 'none', pc: '#ffffff', tags: ['workwear', 'vintage', 'cool', 'street'],
     sleeve: { len: .62, ease: 5, roll: true },
@@ -367,8 +366,8 @@ ITEMS.dress.push(
       const e = 6, hem = 652;
       const lc = lineOf(it.c1), st = '#e2b45c';
       const pants = garment(env, it, pantsRight(K, { hem, ease: e, flare: 3, waist: 404 }), { extra: pantsDetails(K, it, { ease: e, fly: false }) });
-      const top = garment(env, it, topRight(K, { neck: 'collar', hem: 430, ease: e }), {
-        extra: ln(`M${CX},300V430`, lc, 1.8) + stitch(`M${CX - 4},304V430M${CX + 4},304V430`, st, 1)
+      const top = garment(env, it, topRight(K, { neck: 'collar', hem: 418, ease: e, seam: true }), {
+        extra: ln(`M${CX},300V424`, lc, 1.8) + stitch(`M${CX - 4},304V424M${CX + 4},304V424`, st, 1)
           + pocket(CX - 40, 336, 24, 26, it.c1, { flap: true, stitch: st }) + pocket(CX + 16, 336, 24, 26, it.c1, { flap: true, stitch: st }) });
       const belt = flat(`M${CX - K.wa - e - 1},410H${CX + K.wa + e + 1}V424H${CX - K.wa - e - 1}Z`, it.c1, lc, 2.2) + path(`M${CX - 8},409h16v16h-16z`, { fill: 'none', stroke: '#c9b26a', 'stroke-width': 2.4 });
       let cuffs = '';
@@ -380,7 +379,7 @@ ITEMS.dress.push(
     draw: (env, it) => {
       const { K, ctx } = env;
       const skirt = paint(ctx, skirtPath(K, { hem: 566, flare: 24, waist: 414 }), it.c1, { pat: it.patUrl, shade: 'skirt', extra: placket(K, 420, 566, it.c1, 4) });
-      const top = bodice(env, it, { neck: 'collar', hem: 432, extra: placket(K, 312, 432, it.c1, 3) });
+      const top = bodice(env, it, { neck: 'collar', hem: 418, extra: placket(K, 312, 424, it.c1, 3) });
       const belt = flat(`M${CX - K.wa - 4},412H${CX + K.wa + 4}V424H${CX - K.wa - 4}Z`, '#7a5134', lineOf('#7a5134'), 2) + path(`M${CX - 7},410h14v16h-14z`, { fill: 'none', stroke: '#e0c070', 'stroke-width': 2.2 });
       return skirt + top + belt + shirtCollar(ctx, K, it.c1, {});
     } },
@@ -391,7 +390,7 @@ ITEMS.dress.push(
       const lc = lineOf(it.c1), hem = 604;
       const folds = ln(`M${CX - 18},440Q${CX - 26},520 ${CX - 38},${hem}M${CX + 12},440Q${CX + 16},520 ${CX + 22},${hem}M${CX + 34},450Q${CX + 46},530 ${CX + 56},${hem}`, lc, 1.3, { opacity: .35 });
       const skirt = paint(ctx, skirtPath(K, { hem, flare: 36, waist: 420 }), it.c1, { pat: it.patUrl, shade: 'skirt', extra: folds });
-      const body = bodice(env, it, { neck: 'v', vDepth: 346, hem: 432, extra: placket(K, 350, 430, it.c1, 3, CX, { button: '#fff8ec' }) });
+      const body = bodice(env, it, { neck: 'v', vDepth: 346, hem: 422, extra: placket(K, 350, 430, it.c1, 3, CX, { button: '#fff8ec' }) });
       const sash = flat(`M${CX - K.wa - 4},418H${CX + K.wa + 4}V428H${CX - K.wa - 4}Z`, it.pc, lineOf(it.pc), 2);
       const tie = flat(smooth([[CX - 24, 424], [CX - 36, 416], [CX - 40, 430, 1], [CX - 28, 428], [CX - 34, 452, 1], [CX - 24, 430]]), it.pc, lineOf(it.pc), 1.8);
       return skirt + body + sash + tie;
@@ -402,16 +401,16 @@ ITEMS.dress.push(
       const lc = lineOf(it.c1), hem = 548;
       const skirt = paint(ctx, skirtPath(K, { hem, flare: 34, waist: 422 }), it.c1, { pat: it.patUrl, shade: 'skirt',
         extra: ln(`M${CX - 14},440L${CX - 26},${hem}M${CX + 14},440L${CX + 26},${hem}`, lc, 1.2, { opacity: .3 }) });
-      const body = bodice(env, it, { neck: 'square', sleeveless: true, strap: 4, hem: 434 });
+      const body = bodice(env, it, { neck: 'square', sleeveless: true, strap: 4, hem: 424 });
       const bow = flat(smooth([[CX, 326], [CX - 10, 320], [CX - 11, 332, 1], [CX - 2, 328], [CX + 2, 328], [CX + 11, 332, 1], [CX + 10, 320]]), '#fff6f0', lineOf('#fff6f0'), 1.6);
-      return skirt + body + ln(`M${CX - K.wa - 3},${424}H${CX + K.wa + 3}`, lc, 1.6, { opacity: .6 }) + bow;
+      return skirt + body + bow;
     } },
   { id: 'sweaterdress', name: '毛衣连衣裙', c1: '#c79a72', pat: 'none', pc: '#ffffff', tags: ['winter', 'elegant', 'casual', 'classic'],
     sleeve: { len: .96, ease: 4.5, cuff: 'rib' },
     draw: (env, it) => {
       const { K, ctx } = env;
       const hx = Math.max(K.hi, K.wa) + 4, hem = 560, lc = lineOf(it.c1), w = K.neck + 5;
-      const R = topRight(K, { neck: 'turtle', hem: 452, ease: 4.5 }).slice(0, -2);
+      const R = topRight(K, { neck: 'turtle', chest: true, ease: 4.5 });
       const pts = [...R, [CX + K.wa + 5, 412], [CX + hx + 2, 456], [CX + hx + 5, hem, 1], [CX, hem + 2]];
       let rib = '';
       for (let x = CX - 60; x <= CX + 60; x += 7) rib += `M${x},300V${hem - 12}`;
@@ -425,7 +424,7 @@ ITEMS.dress.push(
     draw: (env, it) => {
       const { K, ctx } = env;
       const skirt = pleatSkirt(ctx, K, it.c2, null, { hem: 546, fl: 30, wY: 420 });
-      const body = bodice(env, it, { neck: 'v', vDepth: 356, hem: 432 });
+      const body = bodice(env, it, { neck: 'v', vDepth: 356, hem: 424 });
       return skirt + body + waistband(K, it.c2, { h: 10, y: 420 }) + sailorCollar(K, it.c2);
     } },
 );

@@ -147,7 +147,7 @@ const TOON_FACE = {
   deer: (ctx, st, F) => {
     const pal = st.fur;
     let m = ell(200, 263, 33, 27, { fill: F.sub });
-    if (pal.spots) for (const [x, y, r] of [[160, 160, 4.4], [174, 146, 3.6], [146, 176, 3.4], [240, 160, 4.4], [226, 146, 3.6], [254, 176, 3.4]]) m += circ(x, y, r, { fill: lighten(F.sub, .3) });
+    if (pal.spots) for (const [x, y, r] of [[176, 139, 3], [165, 149, 4], [150, 154, 3.1], [184, 153, 2.6], [224, 139, 3], [235, 149, 4], [250, 154, 3.1], [216, 153, 2.6]]) m += circ(x, y, r, { fill: lighten(F.sub, .3) });
     return m;
   },
 };

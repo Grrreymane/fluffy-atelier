@@ -1,5 +1,6 @@
 /* ===== wear_base.js — garment shape helpers + base underlayers ===== */
-/* torso garment (right half points). o: neck ('crew'|'v'|'scoop'|'square'|'turtle'|'wide'|'collar'), hem, ease, sleeveless, flare, vDepth */
+/* torso garment (right half points). o: neck ('crew'|'v'|'scoop'|'square'|'turtle'|'wide'|'collar'), hem, ease, sleeveless, flare, vDepth,
+   seam (the bodice of a dress), chest (stop above the waist: the caller draws the rest of a one-piece itself) */
 function topRight(K, o = {}) {
   const e = o.ease ?? 3, hem = o.hem ?? 462, fl = o.flare ?? 0;
   const pts = [];
@@ -20,6 +21,7 @@ function topRight(K, o = {}) {
     // shoulder line runs out to the shoulder point; the armhole below it is covered by the set-in sleeve
     pts.push([CX + K.sh - 12, 303.5], [CX + K.sh + 1, 311], [CX + K.sh - 1, 328], [CX + K.ch + e + 1, 349], [CX + K.ch + e, 370]);
   }
+  if (o.chest) return pts;
   // an untucked top hangs over the trousers, so it is never narrower than the waistband / hips under it;
   // a tucked top or a dress bodice may follow the waist
   const fitted = o.fit === 'fitted' || K.tucked;
@@ -30,15 +32,22 @@ function topRight(K, o = {}) {
     pts.push([CX, hem + 1.5]);
     return pts;
   }
-  const waist = fitted ? lerp(K.wa, K.ch, .35) : lerp(K.wa, K.ch, .85);
-  pts.push(at(412, waist + e + fl * .3), at(452, Math.max(K.hi, waist) + e + fl * .7));
-  if (hem > 452) pts.push([...at(hem, Math.max(K.hi, waist) + e + fl + 1), 1]); else pts[pts.length - 1][2] = 1;
+  // the bodice of a dress ends in a seam at the waist, exactly as wide as the skirt sewn on there
+  if (o.seam) { const w = seamHalf(K, hem) + e + .6; pts.push([CX + w - .4, lerp(370, hem, .72)], [CX + w, hem, 1], [CX, hem + 3.5]); return pts; }
+  const waist = fitted ? lerp(K.wa, K.ch, .35) : lerp(K.wa, K.ch, .85), hips = Math.max(K.hi, waist);
+  pts.push(at(412, waist + e + fl * .3));
+  // a short top stops where its hem is: the side never runs on below it
+  if (hem < 452) pts.push([...at(hem, lerp(waist, hips, (hem - 412) / 40) + e + fl), 1]);
+  else { pts.push(at(452, hips + e + fl * .7)); if (hem > 452) pts.push([...at(hem, hips + e + fl + 1), 1]); else pts[pts.length - 1][2] = 1; }
   pts.push([CX, hem + 1.5]);
   return pts;
 }
+/* half width of a skirt's top edge at height y (shared by bodices, skirts and one-piece dresses) */
+const seamHalf = (K, y) => Math.max(K.wa, torsoHalfAt(K, y));
 /* bottoms: pants/shorts outline. o: waist(y), hem(y), ease, flare(extra half width at hem), cuff */
 function pantsRight(K, o = {}) {
   const e = o.ease ?? 3, wY = o.waist ?? 410, hem = o.hem ?? 668, fl = o.flare ?? 0;
+  K.legs = { hem, ease: e };   // boots worn under them stay inside (upperD)
   const pts = [[CX, wY], [CX + K.wa + e, wY, 1], [CX + lerp(K.wa, K.hi, .5) + e, 432], [CX + K.hi + e, 452]];
   const ys = [490, 530, 570, 610, 650].filter(y => y < hem - 8);
   const fAt = y => fl * clamp((y - 480) / (hem - 480), 0, 1);
@@ -57,7 +66,7 @@ function pantsRight(K, o = {}) {
 function skirtRight(K, o = {}) {
   const e = o.ease ?? 3, wY = o.waist ?? 410, hem = o.hem ?? 530, fl = o.flare ?? 20;
   const hipW = Math.max(K.hi, K.wa) + e;
-  const wW = Math.max(K.wa, torsoHalfAt(K, wY));
+  const wW = seamHalf(K, wY);
   return [[CX, wY], [CX + wW + e, wY, 1], [CX + lerp(K.wa, hipW, .7) + e * .3, 436], [CX + hipW + fl * .35, 466], [CX + hipW + fl, hem, 1], [CX, hem + 4]];
 }
 /* paint a symmetric garment */

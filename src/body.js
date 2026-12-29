@@ -28,7 +28,7 @@ function buildGeom(st) {
     if (held.grip === 'front') { cfgL = 'front'; cfgR = 'front'; }
     else { cfgR = held.grip; if (cfgL === 'front') cfgL = 'down'; }
   }
-  K.bulk = armBulk(st);
+  const bulk = armBulk(st); K.bulkBody = bulk.body; K.bulkArm = bulk.sleeve; K.bulk = bulk.body + bulk.sleeve + 2;
   K.armR = armGeom(K, cfgR, 1);
   K.armL = armGeom(K, cfgL, -1);
   K.itemArm = held ? K.armR : null;
@@ -46,7 +46,7 @@ function armBulk(st) {
     if (s === 'outer') body = Math.max(body, (def.sleeve ? def.sleeve.ease : 4) + 2);
     if (def.sleeve && def.sleeve.len > .45) sleeve = Math.max(sleeve, def.sleeve.ease + (def.sleeve.flare || 0));
   }
-  return body + sleeve + 2;
+  return { body, sleeve };
 }
 function armGeom(K, cfg, side) {
   const Sx = CX + K.sh - 3, Sy = 327;
@@ -60,12 +60,28 @@ function armGeom(K, cfg, side) {
     case 'hip': T = { x: CX + K.wa + 9, y: 419 }; break;
     case 'wave': T = { x: Math.max(Sx + 92, CX + 148), y: Sy - 58 }; bend = 1; hand = 'open'; frontFrom = 0; break;
     case 'up': T = { x: Math.max(Sx + 74, CX + 134), y: Sy - 104 }; bend = 1; hand = 'open'; frontFrom = 0; break;
-    case 'cup': T = { x: CX + 30, y: Sy + 50 }; L2 = K.L2 * 0.7; hand = 'grip'; frontFrom = 0.5; break;
+    case 'cup': hand = 'grip'; frontFrom = 0.5; break;
     case 'front': T = { x: CX + 13, y: 440 }; hand = 'grip'; frontFrom = 0.5; break;
     default: T = { x: Sx + 19, y: Sy + 140 };
   }
   let r;
-  if (cfg === 'front') {
+  if (cfg === 'cup') {
+    /* holding something up in front of the tummy: the upper arm hangs at the side and the forearm comes straight
+       across. The elbow swings out just far enough for its crook to clear the side of the body and the clothes. */
+    const w = K.arm - .9 + K.bulkArm, side = y => CX + torsoHalfAt(K, y) + K.bulkBody + 1.5;
+    const W = { x: side(378) - 24, y: Sy + 63 };
+    let E = null;
+    for (let k = 10; k <= 100; k++) {
+      const th = k * .01, u1 = { x: Math.sin(th), y: Math.cos(th) };
+      E = { x: Sx + u1.x * K.L1, y: Sy + u1.y * K.L1 };
+      const l = Math.hypot(W.x - E.x, W.y - E.y), u2 = { x: (W.x - E.x) / l, y: (W.y - E.y) / l };
+      const bx = u2.x - u1.x, by = u2.y - u1.y, bl = Math.hypot(bx, by), sin = Math.sqrt((1 + u1.x * u2.x + u1.y * u2.y) / 2) || 1;
+      const half = Math.sqrt(1 - sin * sin);   // sine of half the inside angle
+      const c = { x: E.x + bx / bl * w / half, y: E.y + by / bl * w / half };
+      if (c.x >= side(c.y)) break;
+    }
+    r = { E, W };
+  } else if (cfg === 'front') {
     /* hands together in front: the upper arm hangs down the side of the body like a hanging arm, its elbow just
        clear of the body and the clothes, so the shoulder and armpit are drawn exactly as when standing; only the
        forearm comes round in front. A forearm that can't reach the middle points at it (a round body in a thick
@@ -217,14 +233,14 @@ function armShape(arm, K) {
   const w0 = wf(0), n0 = N[0], cap = [];
   for (let k = 1; k < 6; k++) { const a = Math.PI * k / 6; cap.push({ x: sp[0].x - n0.x * w0 * Math.cos(a) - n0.tx * w0 * Math.sin(a), y: sp[0].y - n0.y * w0 * Math.cos(a) - n0.ty * w0 * Math.sin(a) }); }
   const d0 = smooth([...L, ...paw, ...Rt.slice().reverse(), ...cap], true);
-  // paw on its own (drawn again on top of held items / in front of the head): fill closes a little way up the forearm,
-  // the outline only follows the paw contour
+  // paw on its own (drawn again on top of held items / in front of the head): fill and outline both run a little way up
+  // the forearm along the arm's own edges, so the ink there is never half covered by the fill
   const m = L.length - 1, mr = Rt.length - 1, back = Math.min(3, m, mr);
   const contour = [L[m], ...paw, Rt[mr]];
   // the closing points up the forearm are corners: smoothed, the fill bulged out past the forearm's outline at the wrist
   const corner = q => Object.assign({}, q, { c: true });
-  const pawFill = smooth([corner(L[m - back]), corner(L[m]), ...paw, corner(Rt[mr]), corner(Rt[mr - back])], true);
-  const pawLine = smooth(contour, false);
+  const edge = [corner(L[m - back]), ...L.slice(m - back + 1), ...paw, ...Rt.slice(mr - back + 1).reverse(), corner(Rt[mr - back])];
+  const pawFill = smooth(edge, true), pawLine = smooth(edge, false);
   const cx = contour.reduce((a, p) => a + p.x, 0) / contour.length, cy = contour.reduce((a, p) => a + p.y, 0) / contour.length;
   const grow = q => { const dx = q.x - cx, dy = q.y - cy, l = Math.hypot(dx, dy) || 1; return [q.x + dx / l * 5, q.y + dy / l * 5]; };
   const pawClip = poly([[L[m - back].x, L[m - back].y], ...contour.map(grow), [Rt[mr - back].x, Rt[mr - back].y]]) + 'Z';
@@ -239,7 +255,7 @@ function armShape(arm, K) {
     const cr = (a, b) => `M${P(a[0], a[1])}Q${P((a[0] + b[0]) / 2 + .05, (a[1] + b[1]) / 2)} ${P(b[0], b[1])}`;
     creases = cr([-.8, 1.72], [-.66, 1.22]) + cr([-.13, 2.1], [-.1, 1.56]) + cr([.4, 2.1], [.38, 1.58]);
   }
-  return (arm._shape = { d: d0, sp, wf, U, creases, pads, pawFill, pawLine, pawClip });
+  return (arm._shape = { d: d0, sp, wf, U, L, R: Rt, creases, pads, pawFill, pawLine, pawClip });
 }
 
 /* ---------- arm & sleeve tubes ---------- */

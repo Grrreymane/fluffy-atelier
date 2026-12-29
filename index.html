@@ -721,10 +721,10 @@ function lineOf(hex) {
   const s2 = clamp(chroma * 1.25 + 0.14, 0, 0.88);
   return mix(fromHsl(hueToward(h, 285, chroma < 0.15 ? 0.6 : 0.18), s2, Math.max(0.08, l2)), INK_LINE, .8);
 }
-/* soft shadow tone */
+/* soft shadow tone: darker, and the deeper it is the more it leans towards violet (a faint one keeps its colour) */
 function shadeOf(hex, k = 0.18) {
-  const [h, s, l] = toHsl(hex);
-  return withL(hex, l * (1 - k), hueToward(h, 280, 0.1) - h, 1.08);
+  const [h, , l] = toHsl(hex), v = clamp(k / 0.18, 0, 1);
+  return withL(hex, l * (1 - k), hueToward(h, 280, 0.1 * v) - h, 1 + 0.08 * v);
 }
 const isLight = hex => toHsl(hex)[2] > 0.62;
 
@@ -979,6 +979,7 @@ const use = (sid, o = {}) => `<use href="#${sid}" ${attrs(o)}/>`;
 let PAINT_MASK = null;
 function paint(ctx, d, fill, o = {}) {
   const sid = ctx.shape(d);
+  if (ctx.painted) ctx.painted.push([sid, d]);
   const lc = o.line || lineOf(fill);
   const sw = o.sw ?? 2.8;
   let s = use(sid, { fill });
@@ -1055,17 +1056,35 @@ const shadowFill = (depth, o = {}) => Object.assign({ fill: SHADOW_TINT, opacity
 /* side shadow that follows a piece's own outline (light from the upper left): the shape minus itself nudged
    up-left leaves a strip along its right and lower edges; narrow pieces get a narrower strip */
 function rimShade(ctx, d, depth = .15, o = {}) {
-  const xs = (d.match(/-?\d+(\.\d+)?/g) || []).map(Number).filter((v, i) => i % 2 === 0);
-  const w = xs.length ? Math.max(...xs) - Math.min(...xs) : 40;
+  const w = pathWidth(d);
   const dx = clamp(w * .16, 2, o.dx ?? 9), dy = o.dy ?? r1(Math.min(3, dx * .3));
-  // an absolute path is shifted by hand: the shape and its shifted copy filled even-odd, clipped to the shape, is the
-  // strip (a clip is much cheaper to draw than a mask); a path with relative commands falls back to a mask
-  if (!/[a-df-z]/.test(d.replace(/e-?\d/g, ''))) {
-    let i = 0;
-    const moved = d.replace(/-?\d+(\.\d+)?/g, v => r1(+v + (i++ % 2 ? -dy : -dx)));
-    return path(d + moved, shadowFill(depth, { 'fill-rule': 'evenodd', 'clip-path': o.clip || ctx.clip(d) }));
+  // the shape and its shifted copy filled even-odd, clipped to the shape, is the strip (much cheaper to draw than a mask)
+  return path(d + shiftPath(d, -dx, -dy), shadowFill(depth, { 'fill-rule': 'evenodd', 'clip-path': o.clip || ctx.clip(d) }));
+}
+/* how wide a path is, near enough: absolute x coordinates, relative ones added up */
+function pathWidth(d) {
+  let x = 0, lo = Infinity, hi = -Infinity;
+  const see = v => { if (v < lo) lo = v; if (v > hi) hi = v; };
+  for (const m of d.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
+    const c = m[1], C = c.toUpperCase(), rel = c !== C, v = (m[2].match(/-?\d*\.?\d+/g) || []).map(Number);
+    const n = { M: 2, L: 2, T: 2, C: 6, Q: 4, S: 4, H: 1, A: 7 }[C];
+    if (!n) continue;
+    for (let i = 0; i + n <= v.length; i += n) {
+      const x0 = x, ends = C === 'H' ? [0] : C === 'A' ? [5] : Array.from({ length: n / 2 }, (_, k) => k * 2);
+      for (const k of ends) see(rel ? x0 + v[i + k] : v[i + k]);
+      x = (rel ? x0 : 0) + v[i + ends[ends.length - 1]];
+    }
   }
-  return path(d, shadowFill(depth, Object.assign({ mask: shiftMask(ctx, d, -dx, -dy) }, o.clip ? { 'clip-path': o.clip } : {})));
+  return lo < hi ? hi - lo : 40;
+}
+/* move a path: absolute coordinates shift, relative ones stay as they are */
+function shiftPath(d, dx, dy) {
+  return d.replace(/([a-zA-Z])([^a-zA-Z]*)/g, (m, c, nums) => {
+    if (c === c.toLowerCase() || c === 'Z') return m;
+    let i = 0;
+    const move = c === 'H' ? () => dx : c === 'V' ? () => dy : c === 'A' ? k => (k % 7 === 5 ? dx : k % 7 === 6 ? dy : 0) : k => (k % 2 ? dy : dx);
+    return c + nums.replace(/-?\d*\.?\d+/g, v => { const k = i++, s = move(k); return s ? r1(+v + s) : v; });
+  });
 }
 /* the shadow a shape casts on whatever it lies on: the shape nudged down-right, multiplied in under it, kept inside
    clip (the fabric known to be underneath, so it never falls on the background) */
@@ -1120,7 +1139,7 @@ function buildGeom(st) {
     if (held.grip === 'front') { cfgL = 'front'; cfgR = 'front'; }
     else { cfgR = held.grip; if (cfgL === 'front') cfgL = 'down'; }
   }
-  K.bulk = armBulk(st);
+  const bulk = armBulk(st); K.bulkBody = bulk.body; K.bulkArm = bulk.sleeve; K.bulk = bulk.body + bulk.sleeve + 2;
   K.armR = armGeom(K, cfgR, 1);
   K.armL = armGeom(K, cfgL, -1);
   K.itemArm = held ? K.armR : null;
@@ -1138,7 +1157,7 @@ function armBulk(st) {
     if (s === 'outer') body = Math.max(body, (def.sleeve ? def.sleeve.ease : 4) + 2);
     if (def.sleeve && def.sleeve.len > .45) sleeve = Math.max(sleeve, def.sleeve.ease + (def.sleeve.flare || 0));
   }
-  return body + sleeve + 2;
+  return { body, sleeve };
 }
 function armGeom(K, cfg, side) {
   const Sx = CX + K.sh - 3, Sy = 327;
@@ -1152,12 +1171,28 @@ function armGeom(K, cfg, side) {
     case 'hip': T = { x: CX + K.wa + 9, y: 419 }; break;
     case 'wave': T = { x: Math.max(Sx + 92, CX + 148), y: Sy - 58 }; bend = 1; hand = 'open'; frontFrom = 0; break;
     case 'up': T = { x: Math.max(Sx + 74, CX + 134), y: Sy - 104 }; bend = 1; hand = 'open'; frontFrom = 0; break;
-    case 'cup': T = { x: CX + 30, y: Sy + 50 }; L2 = K.L2 * 0.7; hand = 'grip'; frontFrom = 0.5; break;
+    case 'cup': hand = 'grip'; frontFrom = 0.5; break;
     case 'front': T = { x: CX + 13, y: 440 }; hand = 'grip'; frontFrom = 0.5; break;
     default: T = { x: Sx + 19, y: Sy + 140 };
   }
   let r;
-  if (cfg === 'front') {
+  if (cfg === 'cup') {
+    /* holding something up in front of the tummy: the upper arm hangs at the side and the forearm comes straight
+       across. The elbow swings out just far enough for its crook to clear the side of the body and the clothes. */
+    const w = K.arm - .9 + K.bulkArm, side = y => CX + torsoHalfAt(K, y) + K.bulkBody + 1.5;
+    const W = { x: side(378) - 24, y: Sy + 63 };
+    let E = null;
+    for (let k = 10; k <= 100; k++) {
+      const th = k * .01, u1 = { x: Math.sin(th), y: Math.cos(th) };
+      E = { x: Sx + u1.x * K.L1, y: Sy + u1.y * K.L1 };
+      const l = Math.hypot(W.x - E.x, W.y - E.y), u2 = { x: (W.x - E.x) / l, y: (W.y - E.y) / l };
+      const bx = u2.x - u1.x, by = u2.y - u1.y, bl = Math.hypot(bx, by), sin = Math.sqrt((1 + u1.x * u2.x + u1.y * u2.y) / 2) || 1;
+      const half = Math.sqrt(1 - sin * sin);   // sine of half the inside angle
+      const c = { x: E.x + bx / bl * w / half, y: E.y + by / bl * w / half };
+      if (c.x >= side(c.y)) break;
+    }
+    r = { E, W };
+  } else if (cfg === 'front') {
     /* hands together in front: the upper arm hangs down the side of the body like a hanging arm, its elbow just
        clear of the body and the clothes, so the shoulder and armpit are drawn exactly as when standing; only the
        forearm comes round in front. A forearm that can't reach the middle points at it (a round body in a thick
@@ -1309,14 +1344,14 @@ function armShape(arm, K) {
   const w0 = wf(0), n0 = N[0], cap = [];
   for (let k = 1; k < 6; k++) { const a = Math.PI * k / 6; cap.push({ x: sp[0].x - n0.x * w0 * Math.cos(a) - n0.tx * w0 * Math.sin(a), y: sp[0].y - n0.y * w0 * Math.cos(a) - n0.ty * w0 * Math.sin(a) }); }
   const d0 = smooth([...L, ...paw, ...Rt.slice().reverse(), ...cap], true);
-  // paw on its own (drawn again on top of held items / in front of the head): fill closes a little way up the forearm,
-  // the outline only follows the paw contour
+  // paw on its own (drawn again on top of held items / in front of the head): fill and outline both run a little way up
+  // the forearm along the arm's own edges, so the ink there is never half covered by the fill
   const m = L.length - 1, mr = Rt.length - 1, back = Math.min(3, m, mr);
   const contour = [L[m], ...paw, Rt[mr]];
   // the closing points up the forearm are corners: smoothed, the fill bulged out past the forearm's outline at the wrist
   const corner = q => Object.assign({}, q, { c: true });
-  const pawFill = smooth([corner(L[m - back]), corner(L[m]), ...paw, corner(Rt[mr]), corner(Rt[mr - back])], true);
-  const pawLine = smooth(contour, false);
+  const edge = [corner(L[m - back]), ...L.slice(m - back + 1), ...paw, ...Rt.slice(mr - back + 1).reverse(), corner(Rt[mr - back])];
+  const pawFill = smooth(edge, true), pawLine = smooth(edge, false);
   const cx = contour.reduce((a, p) => a + p.x, 0) / contour.length, cy = contour.reduce((a, p) => a + p.y, 0) / contour.length;
   const grow = q => { const dx = q.x - cx, dy = q.y - cy, l = Math.hypot(dx, dy) || 1; return [q.x + dx / l * 5, q.y + dy / l * 5]; };
   const pawClip = poly([[L[m - back].x, L[m - back].y], ...contour.map(grow), [Rt[mr - back].x, Rt[mr - back].y]]) + 'Z';
@@ -1331,7 +1366,7 @@ function armShape(arm, K) {
     const cr = (a, b) => `M${P(a[0], a[1])}Q${P((a[0] + b[0]) / 2 + .05, (a[1] + b[1]) / 2)} ${P(b[0], b[1])}`;
     creases = cr([-.8, 1.72], [-.66, 1.22]) + cr([-.13, 2.1], [-.1, 1.56]) + cr([.4, 2.1], [.38, 1.58]);
   }
-  return (arm._shape = { d: d0, sp, wf, U, creases, pads, pawFill, pawLine, pawClip });
+  return (arm._shape = { d: d0, sp, wf, U, L, R: Rt, creases, pads, pawFill, pawLine, pawClip });
 }
 
 /* ---------- arm & sleeve tubes ---------- */
@@ -1440,13 +1475,14 @@ function drawTail(ctx, st, F, K) {
   const A = tailAnchor(K);
   if (TOON_TAILS[sp.tail]) return drawToonTail(ctx, st, F, A);
   if (sp.tail === 'cat' || sp.tail === 'tiger') return drawToonLongTail(ctx, st, F, A);
-  // short tails peek out beside the hip
+  // short tails show beside the hip, in the gap between the paw and the leg
   const lc = F.line;
   let s = '';
   switch (sp.tail) {
-    case 'bunny': {
-      const pts = []; for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, r = i % 2 ? 15 : 19; pts.push([-12 + Math.cos(a) * r, -2 + Math.sin(a) * r, i % 2 === 0]); }
-      s += flat(smooth(pts), F.sub, lineOf(F.sub), 2.6);
+    case 'bunny': {   // a cotton puff: round tufts, uneven, with notches between them
+      const at = [0, .75, 1.62, 2.3, 3.1, 3.75, 4.55, 5.2, 5.75].map(a => [r1(-24 + Math.cos(a) * 16), r1(26 + Math.sin(a) * 16)]);
+      const puff = `M${at[0]}` + at.map((p, i) => { const q = at[(i + 1) % at.length], c = r1(Math.hypot(q[0] - p[0], q[1] - p[1]) * .56); return `A${c},${c} 0 0 1 ${q}`; }).join('') + 'Z';
+      s += paint(ctx, puff, F.sub, { shade: 'rad', sw: 2.6 }) + ln('M-37,22Q-33.5,18.5 -30,21.4M-32,33Q-28.5,29.6 -25,32.6', lineOf(F.sub), 1.4, { opacity: .45 });
       break;
     }
     case 'deer':
@@ -1463,9 +1499,14 @@ function drawTail(ctx, st, F, K) {
           + path(smooth([[4, -7], [-18, 1], [-44, 15], [-64, 37], [-72, 52, 1], [-54, 42], [-32, 24], [-12, 12], [2, 4]]), { fill: F.main });
         break;
       }
-      s += flat(smooth([[0, -8], [-14, -10], [-24, 2], [-20, 16, 1], [-8, 8], [2, 6]]), F.main, lc, 2.6) + path(smooth([[-6, 0], [-18, 4], [-18, 12, 1], [-8, 6]]), { fill: F.sub });
+      s += flat(smooth([[4, -8], [-14, -5], [-30, 6], [-39, 23], [-40, 34, 1], [-32, 30], [-28, 35, 1], [-20, 26], [-8, 16], [4, 10]]), F.sub, lineOf(F.sub), 2.6)
+        + path(smooth([[4, -7], [-14, -4], [-29, 7], [-37, 24], [-38.6, 30, 1], [-24, 21], [-8, 9], [4, 4]]), { fill: F.main });
       break;
-    case 'bear': s += circ(-8, 0, 12, { fill: st.fur.panda ? F.acc : F.main, stroke: lc, 'stroke-width': 2.6 }); break;
+    case 'bear': {
+      const c = st.fur.panda ? F.acc : F.main, a = 13.5;
+      s += paint(ctx, `M${-21 - a},26A${a},${a} 0 1 1 ${-21 + a},26A${a},${a} 0 1 1 ${-21 - a},26Z`, c, { shade: 'rad', sw: 2.6 });
+      break;
+    }
   }
   return g(g(s, { transform: `translate(${A.x},${A.y})` }), { class: 'tail', style: `transform-origin:${A.x}px ${A.y}px` });
 }
@@ -1501,7 +1542,7 @@ function drawLegs(ctx, st, F, K, bare = false) {
       const fid = ctx.shape(foot.d), fl = lineOf(F.foot);
       s += use(sid, { fill: 'none', stroke: F.limbLine, 'stroke-width': 5.4, 'stroke-linejoin': 'round' }) + use(fid, { fill: 'none', stroke: fl, 'stroke-width': 5.4, 'stroke-linejoin': 'round' })
         + g(use(sid, { fill: F.limb }) + m + rimShade(ctx, d), { 'clip-path': ctx.clipUse(sid) })
-        + g(use(fid, { fill: F.foot }) + path(`M${CX + sd * K.ac + K.aw - 2},640L${CX + sd * K.ac + K.aw + 30},640L${CX + sd * K.ac + K.aw + 30},720L${CX + sd * K.ac + 3},720Z`, shadowFill(.12)), { 'clip-path': ctx.clipUse(fid) })
+        + g(use(fid, { fill: F.foot }) + path(`M${CX + sd * K.ac + K.aw - 8.4},640L${CX + sd * K.ac + K.aw + 30},640L${CX + sd * K.ac + K.aw + 30},720L${CX + sd * K.ac + 3},720Z`, shadowFill(.15)), { 'clip-path': ctx.clipUse(fid) })
         + ln(foot.toes, fl, 2.1);
       continue;
     }
@@ -1660,7 +1701,7 @@ const TOON_FACE = {
   deer: (ctx, st, F) => {
     const pal = st.fur;
     let m = ell(200, 263, 33, 27, { fill: F.sub });
-    if (pal.spots) for (const [x, y, r] of [[160, 160, 4.4], [174, 146, 3.6], [146, 176, 3.4], [240, 160, 4.4], [226, 146, 3.6], [254, 176, 3.4]]) m += circ(x, y, r, { fill: lighten(F.sub, .3) });
+    if (pal.spots) for (const [x, y, r] of [[176, 139, 3], [165, 149, 4], [150, 154, 3.1], [184, 153, 2.6], [224, 139, 3], [235, 149, 4], [250, 154, 3.1], [216, 153, 2.6]]) m += circ(x, y, r, { fill: lighten(F.sub, .3) });
     return m;
   },
 };
@@ -2297,6 +2338,7 @@ const LAYERS = ['bgBack', 'tail', 'hairBack', 'hood', 'armsBack', 'legs', 'socks
 /* the whole head (with hats/glasses) is drawn a little larger, pivoting on the chin */
 const HEAD_SCALE = 0.94, HEAD_Y = 283, HEAD_TF = `translate(200,${HEAD_Y}) scale(${HEAD_SCALE}) translate(-200,-290)`;
 const GLOVE_AT = .55;     // where the dark fur glove starts along the arm (0 = shoulder)
+const BODY_SLOTS = new Set(['top', 'dress', 'outer', undefined]);   // undefined: the base vest
 const HEAD_LAYERS = new Set(['ears', 'head', 'face', 'faceDeco', 'hairFront', 'brows', 'glasses', 'hat']);
 
 /* resolve an equipped item into a full "it" object with colors */
@@ -2322,6 +2364,7 @@ function renderCharacter(st, opts = {}) {
   const effTop = top || (!dress && !ghost ? itemOf('base', { id: 'basetank' }) : null);
   const effBottom = bottom || (!dress && !ghost ? itemOf('base', { id: 'baseshorts' }) : null);
   const env = { ctx, K, F, st, coverArms: !!(I.outer && I.outer.def.coversArms) };
+  env.bodyShapes = [];   // what the clothes on the body are painted with (see crossCut)
   const sleeveList = [effTop, dress, I.outer].filter(it => it && it.def.sleeve);
   env.sleeveSets = new Map([K.armL, K.armR].map(arm => [arm, visibleSleeves(arm, K, sleeveList)]));
   const masks = new Map();
@@ -2336,8 +2379,9 @@ function renderCharacter(st, opts = {}) {
     it.pc = it.pc || '#fff';
     it.patUrl = it.pat && it.pat !== 'none' ? ctx.pattern(it.pat, it.pc, it.c1) : null;
     PAINT_MASK = masks.get(it) || null;
+    ctx.painted = BODY_SLOTS.has(it.def.slot) ? env.bodyShapes : null;
     let r = it.def.draw(env, it) || '';
-    PAINT_MASK = null;
+    PAINT_MASK = ctx.painted = null;
     if (typeof r === 'string') r = { [defLayer]: r };
     if (it.def.slot === 'neck' && !ghost) for (const k of ['main', defLayer]) if (r[k]) r[k] = castShadow(ctx, r[k], ctx.clip(chest)) + r[k];
     for (const k in r) add(k === 'main' ? defLayer : k, r[k]);
@@ -2369,7 +2413,7 @@ function renderCharacter(st, opts = {}) {
   if (!ghost) add('legs', drawLegs(ctx, st, F, K, barePaws) + (barePaws ? '' : drawFeet(ctx, K, F.foot)));
   // where a bare arm meets the body the two share one outline: hide the torso outline over the shoulder caps
   const zx = K.sh - 16, box = 'x="-60" y="-60" width="520" height="840"';
-  const zone = ctx.def(`azone-${zx}`, `<clipPath id="__ID__" clipPathUnits="userSpaceOnUse"><path d="M-60,-60H${CX - zx}V351H-60ZM${CX + zx},-60H460V351H${CX + zx}Z"/></clipPath>`);
+  const ax = K.ch + 1, zone = ctx.def('tzone', `<clipPath id="__ID__" clipPathUnits="userSpaceOnUse"><path d="M-60,-60H${CX - zx}V350H${CX - ax + 1.8}L${CX - ax - 1.8},368H-60ZM${CX + zx},-60H460V368H${CX + ax + 1.8}L${CX + ax - 1.8},350H${CX + zx}Z"/></clipPath>`);
   const caps = [K.armL, K.armR].map(a => `<path d="${armShape(a, K).d}" fill="#000"/>`).join('');
   const tmask = ctx.def('tmask-' + ctx.next('t'), `<mask id="__ID__" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="#fff"/><g clip-path="url(#${zone})">${caps}</g></mask>`);
   if (!ghost) add('torso', drawTorso(ctx, st, F, K, `url(#${tmask})`));
@@ -2524,19 +2568,7 @@ function sleeveGeom(arm, K, P, wMax, outer) {
   Oc[Oc.length - 1].c = true; Ic[Ic.length - 1].c = true;
   const head = rounded ? [shIn] : [shIn, ...top.slice(1)];
   const pts = [...head, ...Oc, ...Ic.slice().reverse(), H.pit, H.pitIn];
-  // the part of the sleeve below arc length s0 as a plain tube, for the front pass of an arm that crosses the body
-  // (there the armhole closure above can fold back into view). It starts well above s0, where the front-pass clip
-  // cuts it off, and its outline is left open at that end, so neither the closing edge nor its ink can show.
-  const at = q => { let b = 0, bd = Infinity; for (let i = 0; i < n; i++) { const d2 = (sp[i].x - q.x) ** 2 + (sp[i].y - q.y) ** 2; if (d2 < bd) { bd = d2; b = i; } } return sp[b].s; };
-  const cut = s0 => {
-    const o = Oc.filter(q => at(q) >= s0 - 10), i2 = Ic.filter(q => at(q) >= s0 - 10);
-    if (o.length < 2 || i2.length < 2) return null;
-    const P2 = [Object.assign({}, o[0], { c: true }), ...o.slice(1), ...i2.slice().reverse()];
-    P2[P2.length - 1] = Object.assign({}, P2[P2.length - 1], { c: true });
-    const pts2 = P2.map(q => [q.x, q.y, q.c ? 1 : 0]);
-    return { d: smooth(pts2), open: smooth(pts2, false) };
-  };
-  return { d: smooth(pts.map(q => [q.x, q.y, q.c ? 1 : 0])), sp, O: Oc, I: Ic, L, cut };
+  return { d: smooth(pts.map(q => [q.x, q.y, q.c ? 1 : 0])), sp, O: Oc, I: Ic, L };
 }
 /* Mask pair used while painting a sleeved garment: 'hide' removes the garment outline where its own sleeves
    cover the armhole, 'seam' draws a thin armhole seam there instead. Only above the armpit and away from the collar. */
@@ -2574,7 +2606,6 @@ function drawArm(env, arm, sleeves, heldIt, add) {
   const isItemArm = heldIt && K.itemArm === arm;
   const ff = arm.frontFrom;
   const front = ff > 0;
-  const splitS = frontSplit(arm, K);
   const A = armShape(arm, K);
   const aid = ctx.shape(A.d);
   const glove = !!spc.paws;
@@ -2616,30 +2647,53 @@ function drawArm(env, arm, sleeves, heldIt, add) {
     return;
   }
   add('armsBack', back);
-  // front pass: the same drawing, clipped to the forearm and paw
-  // the clip must be wider than the widest sleeve, or the sleeve edge gets cut off where it meets the torso
-  const reach = Math.max(9, ...sleeves.map(it => { const P = sleeveParts(arm, K, it); return (P.sp.ease ?? 3) + (P.sp.flare || 0) + (P.sp.puff ? 14 : 0) + 5; }));
-  const foreClip = ctx.clipAll([armTube(arm, K, splitS, arm.len, t => A.wf(t) + reach, 'flat', 'round').d, A.pawClip]);
-  // an arm that crosses the body from the armpit (拿杯子) is cut just under it: there the sleeves are redrawn as plain tubes
-  const crossing = arm.cfg === 'cup';
-  const slF = crossing ? vis.map(v => { const c = v.G.cut(splitS); return c ? sleevePaint(ctx, c.d, c.open, v.it, v.P, arm, K, v.G) : ''; }).join('') : sl;
-  let fr = g(g(fur + slF, { opacity: .999 }), { 'clip-path': foreClip });
+  // front pass: the same drawing again, cut where the arm comes in front of the clothes
+  let foreClip, tie = '';
+  if (arm.cfg === 'cup' || arm.cfg === 'front') ({ clip: foreClip, tie } = crossCut(env, arm, A, vis, fur));
+  else {
+    // the clip must be wider than the widest sleeve, or the sleeve edge gets cut off where it meets the torso
+    const reach = Math.max(9, ...sleeves.map(it => { const P = sleeveParts(arm, K, it); return (P.sp.ease ?? 3) + (P.sp.flare || 0) + (P.sp.puff ? 14 : 0) + 5; }));
+    foreClip = ctx.clipAll([armTube(arm, K, arm.len * ff, arm.len, t => A.wf(t) + reach, 'flat', 'round').d, A.pawClip]);
+  }
+  let fr = g(g(fur + sl, { opacity: .999 }), { 'clip-path': foreClip }) + tie;
   if (isItemArm && heldIt.def.grip !== 'front') fr += drawHeld(env, heldIt, arm) + pawOver;
   add('armsFront', fr + watch);
 }
-/* where the front pass of an arm starts (arc length from the shoulder). Hands held together in front ('front' 捧手 /
-   捧花): the upper arm hangs clear of the body, so the arm comes in front of the clothes just above the elbow.
-   An arm raised across the chest ('cup' 拿杯子) is in front of the clothes from the armpit down; otherwise a straight
-   cut shows wherever the bodice hides the inside of the upper arm. The cut (square to the upper arm) passes just
-   under the armpit point, so the sleeve's whole inner edge is in front while its armhole corner stays behind. */
-function frontSplit(arm, K) {
-  if (arm.cfg === 'front') return Math.hypot(arm.E.x - arm.S.x, arm.E.y - arm.S.y) - 2;
-  if (arm.cfg !== 'cup') return arm.len * arm.frontFrom;
-  const { S, E } = arm, l = Math.hypot(E.x - S.x, E.y - S.y) || 1;
-  const pit = { x: CX + arm.side * (K.ch + 3), y: 351 };
-  const s = ((pit.x - S.x) * (E.x - S.x) + (pit.y - S.y) * (E.y - S.y)) / l - 1;
-  return clamp(s, 16, arm.len * arm.frontFrom);
+/* An arm that crosses the body (拿杯子, 捧手, 捧花): the upper arm hangs at the side, half behind the body; the forearm
+   comes across in front of it. In front is everything on the forearm's side of its own upper edge, with that edge
+   carried on past the crook of the elbow. Where it still runs over the body it is inked, so the side line of the
+   clothes ends on the edge of the forearm, as in a drawing, and there is no cut to see. */
+function crossCut(env, arm, A, vis, fur) {
+  const { ctx, K, F } = env;
+  // the piece that shows at the elbow: the outermost sleeve that reaches past it, or else the fur
+  const top = vis.filter(v => v.P.len > K.L1 + 6).pop();
+  const I = top ? top.G.I : arm.side > 0 ? A.L : A.R, n = I.length;
+  const dirOf = (a, b) => { const l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return { x: (b.x - a.x) / l, y: (b.y - a.y) / l }; };
+  // the forearm's upper edge, followed back from the cuff to the crook (it runs along the forearm but for a little taper)
+  let j = n - 1; while (j > 0) { const e = dirOf(I[j - 1], I[j]); if (e.x * arm.dir.x + e.y * arm.dir.y < .94) break; j--; }
+  const Q = I[j], f = Math.hypot(I[n - 1].x - Q.x, I[n - 1].y - Q.y) > 4 ? dirOf(Q, I[n - 1]) : arm.dir;
+  // n: from the arm outwards over that edge (up, towards the upper arm)
+  let u = { x: f.y, y: -f.x }; if (u.x * (arm.S.x - Q.x) + u.y * (arm.S.y - Q.y) < 0) u = { x: -u.x, y: -u.y };
+  const at = (a, b) => `${r1(Q.x + f.x * a + u.x * b)},${r1(Q.y + f.y * a + u.y * b)}`;
+  // (past the crook the cut stays just clear of the edge's own ink, and leaves room for a cuff that flares; the paw is whole)
+  const len = Math.hypot(I[n - 1].x - Q.x, I[n - 1].y - Q.y), rise = 2.2 + (top ? (top.P.sp.flare || 0) * .7 : 0);
+  const clip = ctx.clipAll([`M${at(0, 0)}L${at(-600, 0)}L${at(-600, -600)}L${at(600, -600)}L${at(600, rise)}L${at(len, rise)}L${at(len * .5, 1.5)}L${at(0, 1.5)}Z`, A.pawClip]);
+  const line = top ? lineOf(top.P.col) : F.limbLine, on = bodyClip(env);
+  if (!on || ctx.ghost && !top) return { clip, tie: '' };
+  return { clip, tie: g(path(`M${at(1.5, 0)}L${at(-46, 0)}`, { fill: 'none', stroke: line, 'stroke-width': top ? 2.6 : 2.7 }), { 'clip-path': on }) };
 }
+/* the outline of the clothes on the body as a clip: lines and straps that go round the body end where it does */
+function bodyClip(env) {
+  if (env.bodyClip === undefined) {
+    const { ctx } = env;
+    const ids = env.bodyShapes.filter(([, d]) => { const ys = (d.match(/-?\d+(\.\d+)?/g) || []).map(Number).filter((v, i) => i % 2); return Math.min(...ys) < 350 && Math.max(...ys) > 395; }).map(q => q[0]);
+    const k = 'body-clip'; if (ids.length) ctx.def(k, `<clipPath id="__ID__">${ids.map(id => `<use href="#${id}"/>`).join('')}</clipPath>`);
+    env.bodyClip = ids.length ? ctx.url(k) : '';
+  }
+  return env.bodyClip;
+}
+/* a strap that comes over a shoulder and goes on round the body: drawn past the edges, cut off by them */
+const onBody = (env, s) => bodyClip(env) ? g(s, { 'clip-path': bodyClip(env) }) : s;
 function sleevePaint(ctx, d, open, sl, P, arm, K, G) {
   const col = P.col, lc = lineOf(col);
   const sid = ctx.shape(d);
@@ -2740,7 +2794,8 @@ function drawWatch(env, arm) {
 
 /* ---- wear_base.js ---- */
 /* ===== wear_base.js — garment shape helpers + base underlayers ===== */
-/* torso garment (right half points). o: neck ('crew'|'v'|'scoop'|'square'|'turtle'|'wide'|'collar'), hem, ease, sleeveless, flare, vDepth */
+/* torso garment (right half points). o: neck ('crew'|'v'|'scoop'|'square'|'turtle'|'wide'|'collar'), hem, ease, sleeveless, flare, vDepth,
+   seam (the bodice of a dress), chest (stop above the waist: the caller draws the rest of a one-piece itself) */
 function topRight(K, o = {}) {
   const e = o.ease ?? 3, hem = o.hem ?? 462, fl = o.flare ?? 0;
   const pts = [];
@@ -2761,6 +2816,7 @@ function topRight(K, o = {}) {
     // shoulder line runs out to the shoulder point; the armhole below it is covered by the set-in sleeve
     pts.push([CX + K.sh - 12, 303.5], [CX + K.sh + 1, 311], [CX + K.sh - 1, 328], [CX + K.ch + e + 1, 349], [CX + K.ch + e, 370]);
   }
+  if (o.chest) return pts;
   // an untucked top hangs over the trousers, so it is never narrower than the waistband / hips under it;
   // a tucked top or a dress bodice may follow the waist
   const fitted = o.fit === 'fitted' || K.tucked;
@@ -2771,15 +2827,22 @@ function topRight(K, o = {}) {
     pts.push([CX, hem + 1.5]);
     return pts;
   }
-  const waist = fitted ? lerp(K.wa, K.ch, .35) : lerp(K.wa, K.ch, .85);
-  pts.push(at(412, waist + e + fl * .3), at(452, Math.max(K.hi, waist) + e + fl * .7));
-  if (hem > 452) pts.push([...at(hem, Math.max(K.hi, waist) + e + fl + 1), 1]); else pts[pts.length - 1][2] = 1;
+  // the bodice of a dress ends in a seam at the waist, exactly as wide as the skirt sewn on there
+  if (o.seam) { const w = seamHalf(K, hem) + e + .6; pts.push([CX + w - .4, lerp(370, hem, .72)], [CX + w, hem, 1], [CX, hem + 3.5]); return pts; }
+  const waist = fitted ? lerp(K.wa, K.ch, .35) : lerp(K.wa, K.ch, .85), hips = Math.max(K.hi, waist);
+  pts.push(at(412, waist + e + fl * .3));
+  // a short top stops where its hem is: the side never runs on below it
+  if (hem < 452) pts.push([...at(hem, lerp(waist, hips, (hem - 412) / 40) + e + fl), 1]);
+  else { pts.push(at(452, hips + e + fl * .7)); if (hem > 452) pts.push([...at(hem, hips + e + fl + 1), 1]); else pts[pts.length - 1][2] = 1; }
   pts.push([CX, hem + 1.5]);
   return pts;
 }
+/* half width of a skirt's top edge at height y (shared by bodices, skirts and one-piece dresses) */
+const seamHalf = (K, y) => Math.max(K.wa, torsoHalfAt(K, y));
 /* bottoms: pants/shorts outline. o: waist(y), hem(y), ease, flare(extra half width at hem), cuff */
 function pantsRight(K, o = {}) {
   const e = o.ease ?? 3, wY = o.waist ?? 410, hem = o.hem ?? 668, fl = o.flare ?? 0;
+  K.legs = { hem, ease: e };   // boots worn under them stay inside (upperD)
   const pts = [[CX, wY], [CX + K.wa + e, wY, 1], [CX + lerp(K.wa, K.hi, .5) + e, 432], [CX + K.hi + e, 452]];
   const ys = [490, 530, 570, 610, 650].filter(y => y < hem - 8);
   const fAt = y => fl * clamp((y - 480) / (hem - 480), 0, 1);
@@ -2798,7 +2861,7 @@ function pantsRight(K, o = {}) {
 function skirtRight(K, o = {}) {
   const e = o.ease ?? 3, wY = o.waist ?? 410, hem = o.hem ?? 530, fl = o.flare ?? 20;
   const hipW = Math.max(K.hi, K.wa) + e;
-  const wW = Math.max(K.wa, torsoHalfAt(K, wY));
+  const wW = seamHalf(K, wY);
   return [[CX, wY], [CX + wW + e, wY, 1], [CX + lerp(K.wa, hipW, .7) + e * .3, 436], [CX + hipW + fl * .35, 466], [CX + hipW + fl, hem, 1], [CX, hem + 4]];
 }
 /* paint a symmetric garment */
@@ -3121,7 +3184,7 @@ function waistband(K, col, o = {}) {
 function pantsDetails(K, it, o = {}) {
   const lc = lineOf(it.c1), e = o.ease ?? 3;
   let s = '';
-  if (o.fly !== false) s += ln(`M${CX + 7},${424}V${470}Q${CX + 6},${480} ${CX},${484}`, lc, 1.5, { opacity: .6 });
+  if (o.fly !== false) s += ln(`M${CX + 7},424V450Q${CX + 6},461 ${CX},466`, lc, 1.5, { opacity: .6 });
   if (o.pockets !== false) {
     // the pocket mouth: a slim shadow just inside the curve, then the curve itself
     for (const s2 of [-1, 1]) { const X = d => r1(CX + s2 * d);
@@ -3139,7 +3202,7 @@ function pantsDetails(K, it, o = {}) {
     s += path(`M${X(a.i - e * .5 + 1)},572Q${X(m - 3)},575 ${X(m + 3)},581Q${X(m - 4)},579 ${X(a.i - e * .5 + 1)},576Z`, shadowFill(s2 > 0 ? .08 : .05))
       + ln(`M${X(a.i - e * .5 + 1)},572Q${X(m - 3)},575 ${X(m + 3)},581M${X(a.o + e - 1)},590Q${X(m + 6)},587 ${X(m + 1)},585`, lc, 1.2, { opacity: .32 });
   }
-  if (o.stitch) s += stitch(`M${CX + 11},424V468Q${CX + 10},482 ${CX + 2},486`, o.stitch, 1.2) + stitch(`M${CX - K.wa - e + 3},460L${CX - K.wa - e + 3},470M${CX + K.wa + e - 3},460L${CX + K.wa + e - 3},470`, o.stitch, 1.2);
+  if (o.stitch) s += stitch(`M${CX + 11},424V450Q${CX + 10},466 ${CX + 2},470`, o.stitch, 1.2);
   return s;
 }
 /* band across one pant leg between y0..y1 (for cuffs) */
@@ -3214,7 +3277,7 @@ ITEMS.bottom.push(
       };
       s += layer(524, 54, lighten(it.c1, .2), .95) + layer(512, 46, it.c1, .9) + layer(498, 36, lighten(it.c1, .35), .85);
       const r = rng(7); let sp = '';
-      for (let i = 0; i < 16; i++) sp += circ(CX - 70 + r() * 140, 440 + r() * 76, .9 + r() * 1.3, { fill: '#fff', opacity: .9 });
+      for (let i = 0; i < 18; i++) { const u = r() * 2 - 1, y = 438 + r() * 78; sp += circ(CX + u * (Math.max(K.hi, K.wa) + 3 + lerp(4, 50, (y - 436) / 88) - 7), y, .9 + r() * 1.3, { fill: '#fff', opacity: .9 }); }
       return s + sp + waistband(K, darken(it.c1, .05), { h: 10 });
     } },
   { id: 'denimshorts', name: '牛仔短裤', c1: '#77a1d6', pat: 'none', pc: '#ffffff', tags: ['casual', 'summer', 'street'],
@@ -3227,8 +3290,7 @@ ITEMS.bottom.push(
           + ln(`M${CX - K.wa + 4},${wY + 12}Q${CX - K.wa - 3},${wY + 30} ${CX - K.hi - e + 1},${wY + 36}M${CX + K.wa - 4},${wY + 12}Q${CX + K.wa + 3},${wY + 30} ${CX + K.hi + e - 1},${wY + 36}`, lc, 1.8)
           + ln(`M${CX + 8},${wY + 12}V${wY + 44}Q${CX + 8},${wY + 54} ${CX + 1},${wY + 58}`, lc, 1.6, { opacity: .7 })
           + stitch(`M${CX + 12},${wY + 13}V${wY + 44}Q${CX + 12},${wY + 58} ${CX + 2},${wY + 62}`, '#e8c26a', 1.1)
-          + path(`M${CX + K.wa - 14},${wY + 16}h9v8h-9z`, { fill: 'none', stroke: lc, 'stroke-width': 1.3, opacity: .6 })
-          + path(`M${CX - K.hi - 20},${hem - 30}L${CX - 8},${hem - 42}L${CX - 4},${hem - 30}Z`, shadowFill(.08)) });
+ });
       let cuffs = '';
       for (const s2 of [-1, 1]) cuffs += pantCuff(K, hem - cuffH, hem + 1, e + 1.5, 5, hem, s2, cuffC, { inner: '' }) + ln(`M${CX + s2 * (legEdgeAt(K, hem - 7).i + 1)},${hem - 7}L${CX + s2 * (legEdgeAt(K, hem - 7).o + e + 6)},${hem - 7}`, lineOf(cuffC), 1.3, { opacity: .55 });
       return body + cuffs + waistband(K, it.c1, { y: wY, ease: e, loops: true, button: '#d9b45c' });
@@ -3369,7 +3431,7 @@ ITEMS.bottom.push(
 
 /* ---------- one-pieces ---------- */
 function bodice(env, it, o = {}) {
-  return garment(env, it, topRight(env.K, Object.assign({ hem: 430, ease: 3, fit: 'fitted' }, o)), o);
+  return garment(env, it, topRight(env.K, Object.assign({ hem: 422, ease: 3, fit: 'fitted', seam: true }, o)), o);
 }
 ITEMS.dress.push(
   { id: 'ballgown', name: '公主蓬蓬裙', c1: '#ffb3cf', c2: '#fff0f6', pat: 'none', pc: '#ffffff', tags: ['fantasy', 'party', 'elegant', 'cute'],
@@ -3387,9 +3449,9 @@ ITEMS.dress.push(
       let ruff = '';
       for (let x = CX - hx + 8; x < CX + hx - 8; x += 18) ruff += `M${x},${hem - 22}q9,12 18,0`;
       const r = rng(11); let sp = '';
-      for (let i = 0; i < 22; i++) sp += path(starD(CX - hx * .8 + r() * hx * 1.6, 470 + r() * 200, 1.8 + r() * 2.4, .4, 4), { fill: '#fff', opacity: .85 });
+      for (let i = 0; i < 22; i++) { const u = r() * 2 - 1, y = 470 + r() * 200; sp += path(starD(CX + u * (lerp(K.hi, hx, (y - 440) / (hem - 440)) - 9), y, 1.8 + r() * 2.4, .4, 4), { fill: '#fff', opacity: .85 }); }
       const skirt = paint(ctx, smooth(pts), it.c1, { pat: it.patUrl, shade: 'skirt', extra: ln(folds, lineOf(it.c1), 1.5, { opacity: .4 }) + ln(ruff, it.c2, 3, { opacity: .9 }) + sp });
-      const body = bodice(env, it, { neck: 'scoop', sleeveless: false, hem: 432 });
+      const body = bodice(env, it, { neck: 'scoop', hem: 421 });
       const bow = flat(smooth([[CX, 428], [CX - 22, 416], [CX - 26, 438, 1], [CX - 6, 432], [CX - 14, 458, 1], [CX, 438], [CX + 14, 458, 1], [CX + 6, 432], [CX + 26, 438, 1], [CX + 22, 416]]), it.c2, lineOf(it.c2), 2.2) + circ(CX, 430, 5, { fill: it.c2, stroke: lineOf(it.c2), 'stroke-width': 2 });
       return skirt + body + bow;
     } },
@@ -3412,14 +3474,14 @@ ITEMS.dress.push(
       for (let x = CX - hxL + 2; x < CX + hxL - 2; x += 9) lace += `M${x},${hem + 2}a4.5,4.5 0 0,0 9,0`;
       const s = tier(hem + 6, 54, it.c2) + tier(hem, 50, it.c1) + ln(lace, '#fff', 2.4) + tier(520, 40, lighten(it.c1, .2));
       const lc = lineOf(it.c1);
-      const body = bodice(env, it, { neck: 'square', hem: 432 }) + ln(`M${CX - 22},326H${CX + 22}`, '#fff', 3) + ln(`M${CX},330V420`, lc, 1.2, { opacity: .5 });
+      const body = bodice(env, it, { neck: 'square', hem: 422 }) + ln(`M${CX - 22},326H${CX + 22}`, '#fff', 3) + ln(`M${CX},330V420`, lc, 1.2, { opacity: .5 });
       const bow = (y, sc) => flat(smooth([[CX, y], [CX - 16 * sc, y - 9 * sc], [CX - 18 * sc, y + 8 * sc, 1], [CX - 4, y + 3], [CX - 10 * sc, y + 22 * sc, 1], [CX, y + 6], [CX + 10 * sc, y + 22 * sc, 1], [CX + 4, y + 3], [CX + 18 * sc, y + 8 * sc, 1], [CX + 16 * sc, y - 9 * sc]]), it.c2, lineOf(it.c2), 2) + circ(CX, y + 1, 3.6 * sc, { fill: it.c2, stroke: lineOf(it.c2), 'stroke-width': 1.6 });
       return s + body + bow(334, 1) + bow(372, .8) + bow(404, .7);
     } },
   { id: 'slip', name: '吊带长裙', c1: '#c4b0f0', pat: 'none', pc: '#ffffff', tags: ['elegant', 'party', 'summer'],
     draw: (env, it) => {
       const { K, ctx } = env;
-      const R = topRight(K, { neck: 'v', vDepth: 336, sleeveless: true, strap: 3, hem: 452, ease: 3 }).slice(0, -2);
+      const R = topRight(K, { neck: 'v', vDepth: 336, sleeveless: true, strap: 3, chest: true, ease: 3 });
       const hx = Math.max(K.hi, K.wa) + 3;
       const pts = [...R, [CX + K.wa + 3, 412], [CX + hx + 2, 456], [CX + hx + 18, 600], [CX + hx + 24, 684, 1], [CX, 688]];
       const lc = lineOf(it.c1);
@@ -3440,7 +3502,7 @@ ITEMS.dress.push(
       const { K, ctx } = env;
       const gold = '#f2c75c';
       const hx = Math.max(K.hi, K.wa) + 3;
-      const R = topRight(K, { neck: 'turtle', hem: 452, ease: 3 }).slice(0, -2);
+      const R = topRight(K, { neck: 'turtle', chest: true, ease: 3 });
       const pts = [...R, [CX + K.wa + 3, 412], [CX + hx + 1, 456], [CX + hx - 2, 540], [CX + hx - 6, 596, 1], [CX, 598]];
       const lc = lineOf(it.c1);
       const w = K.neck + 4;
@@ -3468,7 +3530,7 @@ ITEMS.dress.push(
       const collar = flat(S([[CX, 346, 1], [CX + 16, 326], [CX + K.neck + 6, 298, 1], [CX + K.sh, 318], [CX + K.sh + 4, 336, 1], [CX + 20, 348]]), it.c2, lineOf(it.c2), 2.2);
       const brooch = path(heartD(CX, 352, 10), { fill: '#ff4f8b', stroke: lineOf('#ff4f8b'), 'stroke-width': 2 }) + path(starD(CX - 3, 348, 3, .4, 4), { fill: '#fff' });
       const bowBack = flat(smooth([[CX, 420], [CX - 34, 404], [CX - 40, 432, 1], [CX - 8, 426], [CX - 22, 470, 1], [CX, 432], [CX + 22, 470, 1], [CX + 8, 426], [CX + 40, 432, 1], [CX + 34, 404]]), it.pc, lineOf(it.pc), 2.2);
-      return sk + bodice(env, it, { neck: 'v', vDepth: 350, hem: 432 }) + collar + bowBack + brooch;
+      return sk + bodice(env, it, { neck: 'v', vDepth: 350, hem: 422 }) + collar + bowBack + brooch;
     } },
   { id: 'boiler', name: '连体工装服', c1: '#3e4f6e', pat: 'none', pc: '#ffffff', tags: ['workwear', 'vintage', 'cool', 'street'],
     sleeve: { len: .62, ease: 5, roll: true },
@@ -3477,8 +3539,8 @@ ITEMS.dress.push(
       const e = 6, hem = 652;
       const lc = lineOf(it.c1), st = '#e2b45c';
       const pants = garment(env, it, pantsRight(K, { hem, ease: e, flare: 3, waist: 404 }), { extra: pantsDetails(K, it, { ease: e, fly: false }) });
-      const top = garment(env, it, topRight(K, { neck: 'collar', hem: 430, ease: e }), {
-        extra: ln(`M${CX},300V430`, lc, 1.8) + stitch(`M${CX - 4},304V430M${CX + 4},304V430`, st, 1)
+      const top = garment(env, it, topRight(K, { neck: 'collar', hem: 418, ease: e, seam: true }), {
+        extra: ln(`M${CX},300V424`, lc, 1.8) + stitch(`M${CX - 4},304V424M${CX + 4},304V424`, st, 1)
           + pocket(CX - 40, 336, 24, 26, it.c1, { flap: true, stitch: st }) + pocket(CX + 16, 336, 24, 26, it.c1, { flap: true, stitch: st }) });
       const belt = flat(`M${CX - K.wa - e - 1},410H${CX + K.wa + e + 1}V424H${CX - K.wa - e - 1}Z`, it.c1, lc, 2.2) + path(`M${CX - 8},409h16v16h-16z`, { fill: 'none', stroke: '#c9b26a', 'stroke-width': 2.4 });
       let cuffs = '';
@@ -3490,7 +3552,7 @@ ITEMS.dress.push(
     draw: (env, it) => {
       const { K, ctx } = env;
       const skirt = paint(ctx, skirtPath(K, { hem: 566, flare: 24, waist: 414 }), it.c1, { pat: it.patUrl, shade: 'skirt', extra: placket(K, 420, 566, it.c1, 4) });
-      const top = bodice(env, it, { neck: 'collar', hem: 432, extra: placket(K, 312, 432, it.c1, 3) });
+      const top = bodice(env, it, { neck: 'collar', hem: 418, extra: placket(K, 312, 424, it.c1, 3) });
       const belt = flat(`M${CX - K.wa - 4},412H${CX + K.wa + 4}V424H${CX - K.wa - 4}Z`, '#7a5134', lineOf('#7a5134'), 2) + path(`M${CX - 7},410h14v16h-14z`, { fill: 'none', stroke: '#e0c070', 'stroke-width': 2.2 });
       return skirt + top + belt + shirtCollar(ctx, K, it.c1, {});
     } },
@@ -3501,7 +3563,7 @@ ITEMS.dress.push(
       const lc = lineOf(it.c1), hem = 604;
       const folds = ln(`M${CX - 18},440Q${CX - 26},520 ${CX - 38},${hem}M${CX + 12},440Q${CX + 16},520 ${CX + 22},${hem}M${CX + 34},450Q${CX + 46},530 ${CX + 56},${hem}`, lc, 1.3, { opacity: .35 });
       const skirt = paint(ctx, skirtPath(K, { hem, flare: 36, waist: 420 }), it.c1, { pat: it.patUrl, shade: 'skirt', extra: folds });
-      const body = bodice(env, it, { neck: 'v', vDepth: 346, hem: 432, extra: placket(K, 350, 430, it.c1, 3, CX, { button: '#fff8ec' }) });
+      const body = bodice(env, it, { neck: 'v', vDepth: 346, hem: 422, extra: placket(K, 350, 430, it.c1, 3, CX, { button: '#fff8ec' }) });
       const sash = flat(`M${CX - K.wa - 4},418H${CX + K.wa + 4}V428H${CX - K.wa - 4}Z`, it.pc, lineOf(it.pc), 2);
       const tie = flat(smooth([[CX - 24, 424], [CX - 36, 416], [CX - 40, 430, 1], [CX - 28, 428], [CX - 34, 452, 1], [CX - 24, 430]]), it.pc, lineOf(it.pc), 1.8);
       return skirt + body + sash + tie;
@@ -3512,16 +3574,16 @@ ITEMS.dress.push(
       const lc = lineOf(it.c1), hem = 548;
       const skirt = paint(ctx, skirtPath(K, { hem, flare: 34, waist: 422 }), it.c1, { pat: it.patUrl, shade: 'skirt',
         extra: ln(`M${CX - 14},440L${CX - 26},${hem}M${CX + 14},440L${CX + 26},${hem}`, lc, 1.2, { opacity: .3 }) });
-      const body = bodice(env, it, { neck: 'square', sleeveless: true, strap: 4, hem: 434 });
+      const body = bodice(env, it, { neck: 'square', sleeveless: true, strap: 4, hem: 424 });
       const bow = flat(smooth([[CX, 326], [CX - 10, 320], [CX - 11, 332, 1], [CX - 2, 328], [CX + 2, 328], [CX + 11, 332, 1], [CX + 10, 320]]), '#fff6f0', lineOf('#fff6f0'), 1.6);
-      return skirt + body + ln(`M${CX - K.wa - 3},${424}H${CX + K.wa + 3}`, lc, 1.6, { opacity: .6 }) + bow;
+      return skirt + body + bow;
     } },
   { id: 'sweaterdress', name: '毛衣连衣裙', c1: '#c79a72', pat: 'none', pc: '#ffffff', tags: ['winter', 'elegant', 'casual', 'classic'],
     sleeve: { len: .96, ease: 4.5, cuff: 'rib' },
     draw: (env, it) => {
       const { K, ctx } = env;
       const hx = Math.max(K.hi, K.wa) + 4, hem = 560, lc = lineOf(it.c1), w = K.neck + 5;
-      const R = topRight(K, { neck: 'turtle', hem: 452, ease: 4.5 }).slice(0, -2);
+      const R = topRight(K, { neck: 'turtle', chest: true, ease: 4.5 });
       const pts = [...R, [CX + K.wa + 5, 412], [CX + hx + 2, 456], [CX + hx + 5, hem, 1], [CX, hem + 2]];
       let rib = '';
       for (let x = CX - 60; x <= CX + 60; x += 7) rib += `M${x},300V${hem - 12}`;
@@ -3535,7 +3597,7 @@ ITEMS.dress.push(
     draw: (env, it) => {
       const { K, ctx } = env;
       const skirt = pleatSkirt(ctx, K, it.c2, null, { hem: 546, fl: 30, wY: 420 });
-      const body = bodice(env, it, { neck: 'v', vDepth: 356, hem: 432 });
+      const body = bodice(env, it, { neck: 'v', vDepth: 356, hem: 424 });
       return skirt + body + waistband(K, it.c2, { h: 10, y: 420 }) + sailorCollar(K, it.c2);
     } },
 );
@@ -3678,7 +3740,8 @@ ITEMS.outer.push(
       const lc = lineOf(it.c1);
       const R = jacketPanel(K, { hem: 604, closeAt: 330, overlap: 18, vEnd: 300, ease: 8, flare: 18 });
       const body = panelsCast(env, R) + paint(ctx, smooth(mirAll(R)), it.c1, { shade: 'lr' }) + paint(ctx, smooth(R), it.c1, { shade: 'lr' });
-      const belt = flat(`M${CX - K.wa - 12},412H${CX + K.wa + 12}V424H${CX - K.wa - 12}Z`, it.c1, lc, 2.2) + path(`M${CX - 30},409h14v18h-14z`, { fill: 'none', stroke: '#6a5a3a', 'stroke-width': 2.4 }) + ln(`M${CX - 24},424q-4,24 4,40`, it.c1, 8) + ln(`M${CX - 24},424q-4,24 4,40`, lc, 1.2, { opacity: .5 });
+      const bw = Math.max(K.wa, K.ch - 6) + 9.6;
+      const belt = flat(`M${CX - bw},412H${CX + bw}V424H${CX - bw}Z`, it.c1, lc, 2.2) + path(`M${CX - 30},409h14v18h-14z`, { fill: 'none', stroke: '#6a5a3a', 'stroke-width': 2.4 }) + ln(`M${CX - 24},424q-4,24 4,40`, it.c1, 8) + ln(`M${CX - 24},424q-4,24 4,40`, lc, 1.2, { opacity: .5 });
       const btn = buttons([CX - 2, CX + 22], [348, 376, 400], '#4a3a2a', 3);
       const flap = flat(`M${CX + K.neck + 8},300L${CX + K.sh + 2},316L${CX + K.sh},350L${CX + K.neck + 14},338Z`, it.c1, lc, 1.8);
       return body + flap + lapels(K, it.c1, { roll: 330, notch: 318, w: 40 }) + btn + belt + ln(`M${CX - 18},430L${CX - 16},600`, lc, 1.4, { opacity: .5 });
@@ -3689,10 +3752,12 @@ ITEMS.outer.push(
       const { K } = env;
       const lc = lineOf(it.c1);
       const rib = ln(`M${CX - 150},467H${CX + 150}`, shadeOf(it.c1, .1), 14) + ln(Array.from({ length: 60 }, (_, i) => `M${CX - 150 + i * 5},461v12`).join(''), lc, .9, { opacity: .35 });
-      const body = jacket(env, it, { hem: 476, gapHem: 6, gapMid: 4, vEnd: 372, ease: 5.5, extraR: rib, extraL: rib });
-      const edge = ln(`M${CX - K.neck - 5},294L${CX - 4},372L${CX - 6},476M${CX + K.neck + 5},294L${CX + 4},372L${CX + 6},476`, shadeOf(it.c1, .1), 7);
-      return body + edge + ln(`M${CX - K.neck - 5},294L${CX - 4},372L${CX - 6},476M${CX + K.neck + 5},294L${CX + 4},372L${CX + 6},476`, lc, 1, { opacity: .5 }) + buttons([CX + 5], [388, 414, 440, 464], '#f2e6c8', 2.6)
-        + pocket(CX - K.hi + 4, 432, 24, 22, it.c1);
+      const body = jacket(env, it, { hem: 476, gapHem: -4, gapMid: -3, vEnd: 372, ease: 5.5, extraR: rib, extraL: rib });
+      // the ribbed button band runs round the neck and down the front, the wearer's left over the right
+      const c = shadeOf(it.c1, .1), band = s => { const X = d => CX + s * d; return smooth([[X(K.neck + 2), 293, 1], [X(K.neck + 9.5), 295, 1], [X(4.6), 374], [X(5), 476, 1], [X(-4.6), 476, 1], [X(-4.6), 370]]); };
+      const ribs = s => { let d = ''; for (let y = 382; y < 474; y += 5) d += `M${CX - 4},${y}H${CX + 4}`; for (let t = .06; t < 1; t += .066) { const y = lerp(296, 372, t), x = lerp(K.neck + 5.5, .5, t); d += `M${r1(CX + s * (x - 3.2))},${r1(y - 1.2)}L${r1(CX + s * (x + 3.4))},${r1(y + 1.4)}`; } return ln(d, lc, .9, { opacity: .35 }); };
+      return body + flat(band(-1), c, lc, 2) + ribs(-1) + flat(band(1), c, lc, 2) + ribs(1) + buttons([CX], [388, 412, 436, 460], '#f2e6c8', 2.7)
+        + pocket(CX - K.hi + 4, 432, 24, 22, it.c1) + pocket(CX + K.hi - 28, 432, 24, 22, it.c1);
     } },
   { id: 'vest', name: '菱格毛衣背心', c1: '#efe6d2', pat: 'argyle', pc: '#355690', tags: ['preppy', 'classic', 'vintage', 'office'],
     draw: (env, it) => {
@@ -3751,11 +3816,12 @@ ITEMS.outer.push(
   { id: 'capelet', coversArms: true, name: '魔法披肩', c1: '#6f52c9', c2: '#ffd166', pat: 'star', pc: '#ffe9a8', tags: ['fantasy', 'elegant', 'winter', 'party'],
     draw: (env, it) => {
       const { K, ctx } = env;
-      const w = K.sh + 26;
-      const R = [[CX, 300], [CX + K.neck + 6, 292], [CX + K.sh, 310], [CX + w - 6, 350], [CX + w, 394, 1], [CX + w * .5, 398], [CX + 8, 392, 1], [CX, 380]];
+      const w = Math.max(K.sh + 41, K.ch + 34);
+      const R = [[CX, 300], [CX + K.neck + 6, 292], [CX + K.sh - 4, 303], [CX + K.sh + 14, 320], [CX + w - 9, 354], [CX + w, 393, 1], [CX + w * .55, 401], [CX + 8, 393, 1], [CX, 380]];
       const lc = lineOf(it.c1);
       return paint(ctx, S(R), it.c1, { pat: it.patUrl, shade: 'tb' })
-        + ln(`M${CX - w + 2},392Q${CX - w * .5},400 ${CX - 8},390M${CX + w - 2},392Q${CX + w * .5},400 ${CX + 8},390`, it.c2, 2.4)
+        + ln(`M${CX - w + 3},390Q${CX - w * .55},401 ${CX - 9},390M${CX + w - 3},390Q${CX + w * .55},401 ${CX + 9},390`, it.c2, 2.4)
+        + ln(`M${CX - K.sh + 10},322Q${CX - K.sh - 4},352 ${CX - K.sh - 10},384M${CX + K.sh - 10},322Q${CX + K.sh + 4},352 ${CX + K.sh + 10},384M${CX - 20},340Q${CX - 24},364 ${CX - 25},388M${CX + 22},336Q${CX + 26},362 ${CX + 27},388`, lc, 1.4, { opacity: .4 })
         + circ(CX, 304, 7, { fill: it.c2, stroke: lineOf(it.c2), 'stroke-width': 2 }) + path(starD(CX, 304, 4.5, .45), { fill: '#fff' });
     } },
   { id: 'waxed', name: '油蜡猎装夹克', c1: '#4f5a3c', c2: '#6b4a2e', pat: 'none', pc: '#ffffff', tags: ['workwear', 'vintage', 'classic', 'autumn'],
@@ -3819,7 +3885,7 @@ ITEMS.outer.push(
       // drawcord hem with toggles, a small print on the chest
       const hw = Math.max(K.hi, K.wa) + 8;
       const cord = ln(`M${CX - hw + 4},466H${CX + hw - 4}`, lighten(it.c1, .25), 1.2, { opacity: .7 })
-        + ln(`M${CX - 30},468l-3,14M${CX + 30},468l3,14`, '#e8e8ee', 1.8) + circ(CX - 33, 483, 2.6, { fill: '#e8e8ee', stroke: lineOf('#e8e8ee'), 'stroke-width': 1 }) + circ(CX + 33, 483, 2.6, { fill: '#e8e8ee', stroke: lineOf('#e8e8ee'), 'stroke-width': 1 });
+        + [-1, 1].map(s => { const x = CX + s * (hw - 13), c = lighten(it.c1, .3); return ln(`M${x},467q${s * -2},7 ${s * 1},13M${x},467q${s * 5},6 ${s * 5},12`, lc, 3.4) + ln(`M${x},467q${s * -2},7 ${s * 1},13M${x},467q${s * 5},6 ${s * 5},12`, c, 1.6) + flat(`M${x - 3},464h6v5h-6z`, '#c9ccd6', lineOf('#c9ccd6'), 1.2); }).join('');
       const print = circ(CX - K.ch + 14, 352, 7, { fill: 'none', stroke: '#e8e8ee', 'stroke-width': 2 }) + path(starD(CX - K.ch + 14, 352, 3.6, .45), { fill: '#e8e8ee' });
       return body + snaps + cord + print + flatCollar(K, it.c1, { w: 26, depth: 322 });
     } },
@@ -3930,14 +3996,14 @@ function upperD(F, o) {
   const { K, a, c, hw, aw } = F, X = F.o;
   const top = o.top, pointy = o.pointy;
   let inT, outT;
-  if (top < 656) { const e = legEdgeAt(K, top), fl = o.flare ?? 2.5; inT = e.i - fl; outT = e.o + fl; }
+  if (top < 656) { const e = legEdgeAt(K, top), under = K.legs && K.legs.hem > top + 14, fl = under ? Math.min(o.flare ?? 2.5, K.legs.ease * .6 - 1.4) : o.flare ?? 2.5; inT = e.i - fl; outT = e.o + fl; }
   else { inT = a - aw - (o.ankle ?? 2.5); outT = a + aw + (o.ankle ?? 2.5); }
   const w = pointy ? hw - 2.5 : hw;
   const pts = [[X(inT), top, 1]];
   if (top < 656) pts.push([X(o.straight ? inT : a - aw - 2.5), 664]);
-  pts.push([X(c - w + 3), 680], [X(c - w), 692], [X(c - w + 1.5), 701], [X(c - w + 4.5), 706, pointy ? 0 : 1]);
-  if (pointy) pts.push([X(c + 1.5), 712, 1]);
-  pts.push([X(c + w - 4.5), 706, pointy ? 0 : 1], [X(c + w - 1), 701], [X(c + w + .5), 692], [X(c + w - 2.5), 680]);
+  // an almond toe runs to a point; every other last is round and stands flat on its sole
+  if (pointy) pts.push([X(c - w + 2.5), 681], [X(c - w - .5), 692], [X(c - w + 2.5), 702], [X(c - w * .55), 709], [X(c + 1), 713.5, 1], [X(c + w * .57), 709], [X(c + w - 2), 702], [X(c + w + .5), 692], [X(c + w - 2.5), 681]);
+  else pts.push([X(c - w + 3), 680], [X(c - w), 692], [X(c - w + 1.5), 701], [X(c - w + 4.5), 706, 1], [X(c + w - 4.5), 706, 1], [X(c + w - 1), 701], [X(c + w + .5), 692], [X(c + w - 2.5), 680]);
   if (top < 656) pts.push([X(o.straight ? outT : a + aw + 2.5), 664]);
   pts.push([X(outT), top, 1]);
   if (o.dip) { const m = (inT + outT) / 2; pts.push([X(lerp(m, outT, .55)), top + o.dip * .72], [X(m), top + o.dip], [X(lerp(m, inT, .55)), top + o.dip * .72]); }
@@ -4100,12 +4166,11 @@ ITEMS.shoes.push(
   { id: 'heels', name: '尖头高跟鞋', c1: '#e8456b', pat: 'none', pc: '#ffffff', tags: ['elegant', 'party', 'office'],
     draw: (env, it) => shoePair(env, it, F => {
       const { ctx } = env, X = F.o, c = F.c, hw = F.hw;
-      const U = upperD(F, { top: 674, dip: 9, pointy: true, ankle: 1.5 });
-      const lc = lineOf(it.c1);
-      // slim heel showing behind the outer side, a lining edge along the low-cut throat
-      const heel = flat(`M${X(c + hw - 5)},686L${X(c + hw - 1)},686L${X(c + hw - 2.5)},711L${X(c + hw - 4.5)},711Z`, darken(it.c1, .25), lc, 1.6);
-      return heel + instep(env, F, U, 9) + upperPaint(ctx, U, it.c1, { pat: it.patUrl, F, extra: shoeShine(F, 'patent', it.c1, 693) })
-        + ln(`M${X(U.inT + 2)},${U.top + 1.5}Q${X((U.inT + U.outT) / 2)},${U.top + 11} ${X(U.outT - 2)},${U.top + 1.5}`, lighten(it.c1, .3), 1.1, { opacity: .7 });
+      const U = upperD(F, { top: 672, dip: 13, pointy: true, ankle: 1.5 }), m = (U.inT + U.outT) / 2;
+      // from the front the heel hides behind the foot: a low-cut throat with its lining edge, the point, a thin sole under it
+      const sole = ln(smooth([[X(c - hw + 5), 704.5], [X(c - hw * .52), 711], [X(c + 1), 715], [X(c + hw * .54), 711], [X(c + hw - 5), 704.5]], false), lineOf(it.c1), 3);
+      return instep(env, F, U, 12) + sole + upperPaint(ctx, U, it.c1, { pat: it.patUrl, F, extra: shoeShine(F, 'patent', it.c1, 695) + ln(`M${X(c)},${U.top + 17}Q${X(c + .6)},700 ${X(c + 1)},711`, lineOf(it.c1), 1.1, { opacity: .28 }) })
+        + ln(smooth([[X(U.inT + 2), U.top + 2.5], [X(lerp(m, U.inT, .55)), U.top + 11.6], [X(m), U.top + 15.4], [X(lerp(m, U.outT, .55)), U.top + 11.6], [X(U.outT - 2), U.top + 2.5]], false), lighten(it.c1, .34), 1.3, { opacity: .8 });
     }) },
   { id: 'sneaker', name: '老爹运动鞋', c1: '#fbfbfd', c2: '#7ec4ff', pat: 'none', pc: '#ffffff', tags: ['sporty', 'street', 'casual'],
     draw: (env, it) => shoePair(env, it, F => {
@@ -4197,10 +4262,11 @@ function hatPart(ctx, d, col, o = {}) {
   if (inner) s = g(s + inner, { 'clip-path': ctx.clipUse(sid) });
   return s + use(sid, { fill: 'none', stroke: o.line || lineOf(col), 'stroke-width': o.sw ?? 2.6, 'stroke-linejoin': 'round' });
 }
-/* soft shadow the hat casts on the face, just under its front edge (edge points left -> right), kept inside the head */
-function browShadow(ctx, H, edge, depth = 7, op = .13) {
+/* soft shadow the hat casts on the face, just under its front edge (edge points left -> right), kept inside the head.
+   Under a brim that ends on the forehead (short: true) it is a crescent that thins out towards the ends */
+function browShadow(ctx, H, edge, depth = 7, op = .13, short = false) {
   if (ctx.ghost) return '';   // no forehead under it
-  const lo = edge.slice().reverse().map(([x, y]) => [x + 2, y + depth]);
+  const lo = edge.map(([x, y], i) => [x + 2, y + depth * (short ? Math.sqrt(Math.sin(Math.PI * i / (edge.length - 1))) : 1)]).reverse();
   const d = smooth([[...edge[0], 1], ...edge.slice(1, -1), [...edge[edge.length - 1], 1], [...lo[0], 1], ...lo.slice(1, -1), [...lo[lo.length - 1], 1]]);
   return path(d, shadowFill(op, { 'clip-path': ctx.clip(H.headD) }));
 }
@@ -4262,7 +4328,7 @@ ITEMS.hat.push(
       const bw = w * .78;
       const brim = smooth([[200 - bw, 162, 1], [200, 159], [200 + bw, 162, 1], [200 + bw * .55, 175.5], [200, 179], [200 - bw * .55, 175.5]]);
       const brimStitch = stitch(smooth([[200 - bw + 7, 166], [200, 175], [200 + bw - 7, 166]], false), lighten(c, .3), 1);
-      return browShadow(ctx, H, bowEdge(200 - bw + 4, 200 + bw - 4, 172, 6.5), 8, .15)
+      return browShadow(ctx, H, bowEdge(200 - bw - 1, 200 + bw + 1, 164, 15), 8, .15, true)
         + hatPart(ctx, brim, shadeOf(c, .06), { pat: it.patUrl, shade: [5, -4, .2], after: brimStitch })
         + hatPart(ctx, crown, c, { pat: it.patUrl, lit: [8, 9, .13], shade: [10, 5, .15], after: seams })
         + circ(200, r1(top[1] + 1), 4.6, { fill: c, stroke: lc, 'stroke-width': 1.8 });
@@ -4279,7 +4345,7 @@ ITEMS.hat.push(
       const bandStitch = stitch(smooth([[200 - bw + 3, 158], [200, 148], [200 + bw - 3, 158]], false), lighten(c, .4), 1) + stitch(smooth([[200 - bw + 3, 164], [200, 155], [200 + bw - 3, 164]], false), lighten(c, .4), 1);
       const vw = w * .82;
       const visor = smooth([[200 - vw, 163, 1], [200, 157], [200 + vw, 163, 1], [200 + vw * .55, 172], [200, 175.5], [200 - vw * .55, 172]]);
-      return browShadow(ctx, H, bowEdge(200 - vw + 3, 200 + vw - 3, 170, 5.5), 8, .15)
+      return browShadow(ctx, H, bowEdge(200 - vw - 1, 200 + vw + 1, 164, 11.5), 8, .15, true)
         + hatPart(ctx, crown, c, { pat: it.patUrl, lit: [8, 9, .12], shade: [10, 5, .15], after: pleats })
         + hatPart(ctx, band, c, { pat: it.patUrl, shade: [6, 3, .14], after: bandStitch })
         + hatPart(ctx, visor, darken(c, .12), { shade: [6, 3, .2], lit: [4, 5, .08] });
@@ -4554,8 +4620,13 @@ ITEMS.neck.push(
   { id: 'neckerchief', name: '牛仔方巾', c1: '#c8243c', pat: 'dot', pc: '#ffffff', tags: ['workwear', 'vintage', 'street', 'casual'],
     draw: (env, it) => {
       const { K, ctx } = env;
-      const tri = `M${CX - K.neck - 10},290Q${CX},302 ${CX + K.neck + 10},290L${CX + 10},334L${CX},350L${CX - 10},334Z`;
-      return paint(ctx, tri, it.c1, { pat: it.patUrl, sw: 2.2 }) + flat(`M${CX + K.neck + 4},292l12,-2l2,10l-10,2z`, shadeOf(it.c1, .1), lineOf(it.c1), 1.6);
+      const w = K.neck + 11, lc = lineOf(it.c1);
+      const tri = smooth([[CX - w, 291, 1], [CX, 303], [CX + w, 291, 1], [CX + w - 8, 315], [CX + 13, 337], [CX + 1.5, 354, 1], [CX - 12, 338], [CX - w + 8, 315]]);
+      const edge = ln(smooth([[CX - w + 5, 299], [CX - w + 13, 316], [CX - 9, 336], [CX + 1.5, 348, 1], [CX + 10, 335], [CX + w - 13, 316], [CX + w - 5, 299]], false), it.pc && it.pat !== 'none' ? it.pc : lighten(it.c1, .5), 1.6, { opacity: .85 });
+      const folds = path(`M${CX - w + 4},297Q${CX - 10},312 ${CX - 2},326Q${CX - 14},314 ${CX - w + 4},297ZM${CX + w - 4},297Q${CX + 12},310 ${CX + 6},322Q${CX + 15},308 ${CX + w - 4},297Z`, shadowFill(.14));
+      // the rolled top edge goes round the neck; it is knotted at the back
+      const roll = smooth([[CX - w - 1.5, 283, 1], [CX, 293], [CX + w + 1.5, 283, 1], [CX + w + 2, 293, 1], [CX, 305], [CX - w - 2, 293, 1]]);
+      return paint(ctx, tri, it.c1, { pat: it.patUrl, sw: 2.2, extra: edge + folds }) + paint(ctx, roll, it.c1, { pat: it.patUrl, sw: 2.2, extra: ln(`M${CX - w},287Q${CX - 6},296 ${CX + 8},297M${CX + w},287Q${CX + 12},294 ${CX - 4},301`, lc, 1.2, { opacity: .5 }) });
     } },
   { id: 'pendant', name: '宝石吊坠', c1: '#d8b45a', c2: '#5bc0eb', pat: 'none', pc: '#ffffff', tags: ['elegant', 'party', 'fantasy'],
     draw: (env, it) => {
@@ -4582,7 +4653,7 @@ ITEMS.acc.push(
   { id: 'crossbody', name: '帆布斜挎包', c1: '#c08a4a', c2: '#5a3a28', pat: 'none', pc: '#ffffff', layer: 'accTop', tags: ['workwear', 'casual', 'vintage', 'street'],
     draw: (env, it) => {
       const { K, ctx } = env;
-      const strap = ln(`M${CX + K.sh - 16},306L${CX - K.hi - 4},452`, it.c2, 7) + ln(`M${CX + K.sh - 16},306L${CX - K.hi - 4},452`, lighten(it.c2, .3), 1.2, { 'stroke-dasharray': '3 3' });
+      const sd = `M${CX + K.sh - 13},297Q${CX + 8},${368} ${CX - K.hi - 8},456`, strap = onBody(env, ln(sd, lineOf(it.c2), 9) + ln(sd, it.c2, 5.6) + stitch(sd, lighten(it.c2, .35), 1));
       const bx = CX - K.hi - 30, by = 440;
       const bag = paint(ctx, `M${bx},${by}h48q4,0 4,4v34q0,6 -6,6h-40q-6,0 -6,-6v-34q0,-4 4,-4z`, it.c1, { pat: it.patUrl })
         + flat(`M${bx - 1},${by}h50v18q-25,6 -50,0z`, shadeOf(it.c1, .08), lineOf(it.c1), 2) + path(`M${bx + 20},${by + 12}h10v10h-10z`, { fill: it.c2 });
@@ -4597,115 +4668,161 @@ ITEMS.acc.push(
     } },
 );
 
-/* ---------- held items: draw(env, it, at, arm) — at = paw center ---------- */
+/* ---------- held items: draw(env, it, at, arm) — at = paw center ----------
+   The paw is drawn over them, so everything is built around the fist: fistR is how far it covers above and below the
+   grip (and to the sides), and the part one recognises a thing by has to lie outside of that (test/held.py). */
+const fistR = K => (K.arm + 1.6) * 1.32;
+/* one ball of ice cream: a dome whose lower edge melts over what it sits on */
+function scoopD(x, y, r) {
+  const p = [];
+  for (let k = 0; k <= 8; k++) { const a = Math.PI * (1 + k / 8); p.push([x + Math.cos(a) * r, y + Math.sin(a) * r * .96, k === 0 || k === 8]); }
+  for (const [u, v, c] of [[.86, .4], [.58, .24, 1], [.3, .52], [0, .26, 1], [-.32, .44], [-.6, .22, 1], [-.88, .36]]) p.push([x + u * r, y + v * r, c]);
+  return smooth(p);
+}
 ITEMS.held.push(
   { id: 'icecream', name: '双球冰淇淋', c1: '#ffb3c8', c2: '#bfe8d6', grip: 'cup', pat: 'none', pc: '#ffffff', tags: ['cute', 'summer', 'sweet'],
-    draw: (env, it, at) => {
-      const { x, y } = at;
-      let wafer = '';
-      for (let i = -2; i <= 2; i++) wafer += `M${x + i * 5 - 4},${y - 14}L${x + i * 3 + 4},${y + 16}`;
-      return flat(`M${x - 11},${y - 16}L${x + 11},${y - 16}L${x},${y + 20}Z`, '#e9b56d', '#9a6a32', 2) + ln(wafer, '#b07a3a', 1, { opacity: .7 })
-        + circ(x, y - 22, 12, { fill: it.c2, stroke: lineOf(it.c2), 'stroke-width': 2 }) + circ(x + 1, y - 40, 11, { fill: it.c1, stroke: lineOf(it.c1), 'stroke-width': 2 })
-        + circ(x + 3, y - 54, 4.5, { fill: '#e63946', stroke: '#9a1f2a', 'stroke-width': 1.4 }) + ln(`M${x + 4},${y - 58}q2,-6 6,-6`, '#3a7a3a', 1.4) + circ(x - 4, y - 44, 2.6, { fill: '#fff', opacity: .7 });
+    draw: (env, it, { x, y }) => {
+      const { ctx, K } = env, r = fistR(K), rim = y - r - 9, tip = y + r + 10, w = 13.5;
+      let grid = '';
+      for (let i = -6; i <= 6; i++) grid += `M${x + i * 6 - 16},${rim}L${x + i * 6 + 16},${tip}M${x + i * 6 + 16},${rim}L${x + i * 6 - 16},${tip}`;
+      const cone = paint(ctx, `M${x - w},${rim}L${x + w},${rim}L${x + 2.4},${tip - 1.5}Q${x},${tip + 1.5} ${x - 2.4},${tip - 1.5}Z`, '#eab765', { sw: 2.2, extra: ln(grid, '#b77c36', 1.1, { opacity: .75 }) });
+      const lip = paint(ctx, `M${x - w - 1.6},${rim - 3}L${x + w + 1.6},${rim - 3}L${x + w},${rim + 4}L${x - w},${rim + 4}Z`, '#f3cb84', { sw: 2 });
+      const ball = (cy, q, col, bits) => paint(ctx, scoopD(x, cy, q), col, { sw: 2.2, shade: 'rad', extra: bits + ell(x - q * .42, cy - q * .5, q * .26, q * .17, { fill: '#fff', opacity: .75, transform: `rotate(-32 ${r1(x - q * .42)} ${r1(cy - q * .5)})` }) });
+      const chips = [[-5, -3], [4, -7], [7, 1], [-1, 2], [-8, 2.5]].map(([a, b]) => path(`M${x + a},${rim - 8 + b}l2.4,-1.2l.8,1.6l-2.4,1.2z`, { fill: '#5b3a2c' })).join('');
+      return cone + ball(rim - 6, 14, it.c2, chips) + lip + ball(rim - 24, 12.5, it.c1, '')
+        + ln(`M${x + 1},${rim - 41}Q${x + 2},${rim - 48} ${x + 8},${rim - 50}`, '#3a7a3a', 1.6) + circ(x, rim - 38.5, 4.6, { fill: '#e63946', stroke: '#7a1822', 'stroke-width': 1.6 }) + circ(x - 1.5, rim - 40, 1.3, { fill: '#fff', opacity: .85 });
     } },
   { id: 'boba', name: '珍珠奶茶', c1: '#e8c9a8', c2: '#ff8fab', grip: 'cup', pat: 'none', pc: '#ffffff', tags: ['cute', 'casual', 'sweet', 'street'],
-    draw: (env, it, at) => {
-      const { x, y } = at;
+    draw: (env, it, { x, y }) => {
+      const { ctx, K } = env, r = fistR(K), t = y - r - 17, b = y + r + 11, w = 15.5, v = 12.5;
       let pearls = '';
-      for (let i = 0; i < 6; i++) pearls += circ(x - 8 + (i % 3) * 8, y + 10 - Math.floor(i / 3) * 6, 3, { fill: '#3a2a26' });
-      return flat(`M${x - 13},${y - 22}L${x + 13},${y - 22}L${x + 10},${y + 18}Q${x},${y + 21} ${x - 10},${y + 18}Z`, it.c1, '#9a7a5a', 2) + pearls
-        + flat(`M${x - 15},${y - 22}Q${x},${y - 36} ${x + 15},${y - 22}Z`, '#fffaf2', '#b8aecb', 1.8) + ln(`M${x + 3},${y - 30}L${x + 8},${y - 52}`, it.c2, 5) + ln(`M${x - 12},${y - 10}H${x + 12}`, '#fff', 3, { opacity: .5 });
+      for (const [i, [a, d]] of [[-8.6, 4.6], [-3, 4], [2.8, 4.8], [8.4, 4], [-6, 9.4], [0, 9.6], [5.8, 9.2]].entries()) pearls += circ(x + a, b - d - (i > 3 ? .6 : 0), 3, { fill: '#3a2522' }) + circ(x + a - 1, b - d - 1.4, .8, { fill: '#fff', opacity: .55 });
+      const cup = paint(ctx, `M${x - w},${t}L${x + w},${t}L${x + v},${b - 3}Q${x + v - .4},${b} ${x + v - 3.6},${b}L${x - v + 3.6},${b}Q${x - v + .4},${b} ${x - v},${b - 3}Z`, it.c1, { sw: 2.2,
+        extra: path(`M${x - 20},${t}H${x + 20}V${t + 6}Q${x + 7},${t + 9} ${x},${t + 6.5}T${x - 20},${t + 7}Z`, { fill: lighten(it.c1, .55) }) + pearls + path(`M${x - w + 3},${t + 2}L${x - w + 6.4},${t + 2}L${x - v + 5},${b - 4}L${x - v + 3},${b - 4}Z`, { fill: '#fff', opacity: .4 }) });
+      const straw = ln(`M${x + 2},${t - 4}L${x + 8.5},${t - 31}`, lineOf(it.c2), 7.4, { 'stroke-linecap': 'butt' }) + ln(`M${x + 2},${t - 4}L${x + 8.2},${t - 29.7}`, it.c2, 4.6, { 'stroke-linecap': 'butt' }) + ln(`M${x + 1.2},${t - 5}L${x + 7},${t - 29}`, '#fff', 1.1, { opacity: .6 });
+      const dome = path(`M${x - w + .5},${t}C${x - w + 1},${t - 15} ${x + w - 1},${t - 15} ${x + w - .5},${t}Z`, { fill: '#fff', opacity: .62 }) + path(`M${x - w + .5},${t}C${x - w + 1},${t - 15} ${x + w - 1},${t - 15} ${x + w - .5},${t}Z`, { fill: 'none', stroke: lineOf('#fffaf2'), 'stroke-width': 2, 'stroke-linejoin': 'round' })
+        + ln(`M${x - w + 5},${t - 4}Q${x - w + 7},${t - 8.5} ${x - 5},${t - 9.6}`, '#fff', 1.8);
+      return straw + dome + cup + flat(`M${x - w - 1.8},${t - 2}H${x + w + 1.8}V${t + 2}H${x - w - 1.8}Z`, '#fffaf2', lineOf('#fffaf2'), 1.8);
     } },
   { id: 'coffee', name: '外带咖啡', c1: '#fffaf2', c2: '#8a5a3c', grip: 'cup', pat: 'none', pc: '#ffffff', tags: ['casual', 'office', 'classic', 'autumn'],
-    draw: (env, it, at) => {
-      const { x, y } = at;
-      return flat(`M${x - 12},${y - 20}L${x + 12},${y - 20}L${x + 9},${y + 18}H${x - 9}Z`, it.c1, '#b8aecb', 2) + flat(`M${x - 12},${y - 6}H${x + 12}L${x + 11},${y + 6}H${x - 11}Z`, it.c2, lineOf(it.c2), 1.6)
-        + flat(`M${x - 14},${y - 20}H${x + 14}V${y - 26}Q${x},${y - 32} ${x - 14},${y - 26}Z`, '#f4efe6', '#b8aecb', 1.8) + ln(`M${x - 2},${y - 36}q4,-5 0,-10M${x + 5},${y - 38}q4,-5 0,-10`, '#c9bfd6', 1.6, { opacity: .8 });
+    draw: (env, it, { x, y }) => {
+      const { ctx, K } = env, r = fistR(K), t = y - r - 18, b = y + r + 11, w = 14.5, v = 10.5, X = (q, s) => r1(x + s * lerp(w, v, (q - t) / (b - t)));
+      const s0 = y - r - 3, s1 = y + r - 5;
+      const cup = paint(ctx, `M${x - w},${t}L${x + w},${t}L${x + v},${b - 1.6}Q${x},${b + 1.4} ${x - v},${b - 1.6}Z`, it.c1, { sw: 2.2 });
+      const wrap = paint(ctx, `M${X(s0, -1) - .8},${s0}Q${x},${s0 + 2.6} ${X(s0, 1) + .8},${s0}L${X(s1, 1) + .8},${s1}Q${x},${s1 + 2.6} ${X(s1, -1) - .8},${s1}Z`, it.c2, { sw: 1.9 });
+      const lid = paint(ctx, `M${x - w - 2},${t + 1.5}L${x - w - 2},${t - 3}L${x - w + 1.4},${t - 4.4}L${x - w + 2.4},${t - 9}Q${x},${t - 11} ${x + w - 2.4},${t - 9}L${x + w - 1.4},${t - 4.4}L${x + w + 2},${t - 3}L${x + w + 2},${t + 1.5}Q${x},${t + 4} ${x - w - 2},${t + 1.5}Z`, '#f6f0e6', { sw: 2.1, extra: ln(`M${x - w + 1},${t - 4}Q${x},${t - 1.6} ${x + w - 1},${t - 4}`, lineOf('#f6f0e6'), 1.2, { opacity: .55 }) + ell(x + 5, t - 8.2, 2.4, .9, { fill: lineOf('#f6f0e6') }) });
+      return ln(`M${x - 3},${t - 15}q4.4,-5 .4,-10.5q-3,-4 .6,-7.5M${x + 5},${t - 16}q3.6,-4 .3,-8.5q-2.4,-3.2 .5,-6`, '#fffaf2', 2.6, { opacity: .9 }) + ln(`M${x - 3},${t - 15}q4.4,-5 .4,-10.5q-3,-4 .6,-7.5M${x + 5},${t - 16}q3.6,-4 .3,-8.5q-2.4,-3.2 .5,-6`, '#b9a9c4', 1.2, { opacity: .8 }) + cup + wrap + lid;
     } },
   { id: 'camera', name: '复古相机', c1: '#2b2a30', c2: '#d9d2c4', grip: 'cup', pat: 'none', pc: '#ffffff', tags: ['vintage', 'casual', 'street'],
     draw: (env, it, at) => {
-      const x = at.x - 14, y = at.y - 6;
-      return flat(`M${x - 24},${y - 18}h48v30h-48z`, it.c2, lineOf(it.c2), 2) + flat(`M${x - 24},${y - 6}h48v18h-48z`, it.c1, lineOf(it.c1), 2)
-        + circ(x + 2, y - 2, 11, { fill: '#3a3a44', stroke: '#16151a', 'stroke-width': 2 }) + circ(x + 2, y - 2, 6, { fill: '#5b6c8a' }) + circ(x - 1, y - 5, 2, { fill: '#fff', opacity: .7 })
-        + path(`M${x - 18},${y - 24}h10v6h-10z`, { fill: it.c1 }) + circ(x + 16, y - 12, 3, { fill: '#fffbe0', stroke: '#9a9480', 'stroke-width': 1 });
+      const { ctx, K } = env, r = fistR(K), x = at.x - r - 13, y = at.y - 4, lc = lineOf(it.c1);   // held by its right end, the lens clear of the fingers
+      const body = paint(ctx, smooth([[x - 26, y - 15, 1], [x - 12, y - 15.6, 1], [x - 9, y - 22, 1], [x + 7, y - 22, 1], [x + 10, y - 15.6, 1], [x + 26, y - 15, 1], [x + 27.5, y], [x + 26, y + 16, 1], [x, y + 17], [x - 26, y + 16, 1], [x - 27.5, y]]), it.c2, { sw: 2.3,
+        extra: path(`M${x - 30},${y - 8}H${x + 30}V${y + 10}H${x - 30}Z`, { fill: it.c1 }) + stitch(`M${x - 26},${y - 5.4}H${x + 26}M${x - 26},${y + 7.4}H${x + 26}`, lighten(it.c1, .3), .8) + ln(`M${x - 30},${y - 8}H${x + 30}M${x - 30},${y + 10}H${x + 30}`, lc, 1.3) });
+      const dial = flat(`M${x - 22},${y - 19}h8v4h-8z`, mix(it.c2, '#8d8578', .35), lc, 1.4) + flat(`M${x + 14},${y - 18.4}h6v3.4h-6z`, '#c8374b', lc, 1.3);
+      const lens = circ(x - 1, y + 1, 12.4, { fill: mix(it.c2, '#ffffff', .25), stroke: lc, 'stroke-width': 2 }) + circ(x - 1, y + 1, 9, { fill: '#26262e', stroke: lc, 'stroke-width': 1.2 }) + circ(x - 1, y + 1, 5.6, { fill: '#4d6690' }) + path(`M${x - 5.4},${y - .4}A5,5 0 0 1 ${x - .6},${y - 4}`, { fill: 'none', stroke: '#fff', 'stroke-width': 1.8, 'stroke-linecap': 'round', opacity: .85 }) + circ(x + 1.8, y + 3.6, 1.1, { fill: '#fff', opacity: .6 });
+      return ln(`M${x - 26},${y - 12}q-7,1 -6,9q1,9 -3,15`, lineOf('#7a4a2a'), 4.4) + ln(`M${x - 26},${y - 12}q-7,1 -6,9q1,9 -3,15`, '#8a5636', 2.2) + dial + body + path(`M${x - 5},${y - 19.6}h10v3.6h-10z`, { fill: '#5b6c8a', stroke: lc, 'stroke-width': 1.1 }) + lens;
     } },
   { id: 'balloon', name: '爱心气球', c1: '#ff4f8b', grip: 'down', pat: 'none', pc: '#ffffff', tags: ['cute', 'party', 'sweet'],
-    draw: (env, it, at) => {
-      const { x, y } = at;
-      const bx = Math.min(x + 34, 370), by = 120;
-      return ln(`M${x},${y}C${x + 20},${y - 80} ${bx - 20},${by + 160} ${bx},${by + 36}`, '#8a7f99', 1.4)
-        + path(heartD(bx, by, 32), { fill: it.c1, stroke: lineOf(it.c1), 'stroke-width': 2.4 }) + ell(bx - 12, by - 10, 6, 9, { fill: '#fff', opacity: .45, transform: `rotate(-30 ${bx - 12} ${by - 10})` })
-        + path(`M${bx - 3},${by + 30}l3,6l3,-6z`, { fill: it.c1 });
+    draw: (env, it, { x, y }) => {
+      const { ctx } = env, bx = Math.min(x + 34, 370), by = 120, line = `M${x + 1},${y + 24}C${x - 5},${y + 12} ${x + 4},${y + 2} ${x + 4},${y - 6}C${x + 22},${y - 90} ${bx - 18},${by + 160} ${bx},${by + 36}`;
+      const heart = heartD(bx, by, 32);
+      return ln(line, '#fffaf2', 2.6, { opacity: .55 }) + ln(line, '#7d6f8c', 1.3) + flat(`M${bx - 4.6},${by + 36}Q${bx - 1.4},${by + 31} ${bx - 1.2},${by + 28}H${bx + 1.2}Q${bx + 1.4},${by + 31} ${bx + 4.6},${by + 36}Q${bx},${by + 34} ${bx - 4.6},${by + 36}Z`, it.c1, lineOf(it.c1), 1.7)
+        + paint(ctx, heart, it.c1, { sw: 2.5, shade: 'rad', extra: ell(bx - 14, by - 12, 6.6, 10, { fill: '#fff', opacity: .5, transform: `rotate(38 ${bx - 14} ${by - 12})` }) + ell(bx - 21.5, by + 3.5, 2.2, 3, { fill: '#fff', opacity: .45 }) + ln(`M${bx + 24},${by - 3}Q${bx + 19},${by + 11} ${bx + 7},${by + 21}`, '#fff', 2, { opacity: .3 }) });
     } },
   { id: 'bouquet', name: '花束', c1: '#ff8fab', c2: '#fff6e6', grip: 'front', pat: 'none', pc: '#ffffff', tags: ['sweet', 'elegant', 'nature', 'party'],
-    draw: (env, it, at) => {
-      const { x, y } = at;
-      let fl = ln(`M${x - 4},${y + 16}L${x - 12},${y - 34}M${x},${y + 16}L${x},${y - 44}M${x + 4},${y + 16}L${x + 14},${y - 32}`, '#5f9e5a', 2.6);
-      const flower = (fx, fy, c, r) => { let s = ''; for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; s += circ(fx + Math.cos(a) * r * .55, fy + Math.sin(a) * r * .55, r * .5, { fill: c, stroke: lineOf(c), 'stroke-width': 1 }); } return s + circ(fx, fy, r * .35, { fill: '#ffe066' }); };
-      fl += ell(x - 22, y - 34, 9, 4, { fill: '#7cc37a', stroke: '#4a7e46', 'stroke-width': 1, transform: `rotate(-30 ${x - 22} ${y - 34})` }) + ell(x + 22, y - 30, 9, 4, { fill: '#7cc37a', stroke: '#4a7e46', 'stroke-width': 1, transform: `rotate(30 ${x + 22} ${y - 30})` });
-      fl += flower(x - 13, y - 38, it.c1, 15) + flower(x + 14, y - 36, lighten(it.c1, .35), 14) + flower(x, y - 50, '#ffffff', 15) + flower(x - 2, y - 28, darken(it.c1, .1), 12);
-      const paper = flat(`M${x - 26},${y - 24}L${x + 26},${y - 24}L${x + 6},${y + 26}H${x - 6}Z`, it.c2, lineOf(it.c2), 2) + flat(`M${x - 8},${y + 4}h16v6h-16z`, '#ff6f91', lineOf('#ff6f91'), 1.4);
-      return paper + fl + bowShape(x, y + 6, 12, 10, '#ff6f91');
+    draw: (env, it, { x, y }) => {
+      const { ctx, K } = env, r = fistR(K), T = y - r - 24, lcW = lineOf(it.c2);
+      // stems and paper meet in the paws; the flowers stand clear above them
+      const leaf = (lx, ly, a, L = 15, c = '#6fae62') => path(`M0,0Q${L * .45},${-L * .36} ${L},0Q${L * .45},${L * .36} 0,0Z`, { fill: c, stroke: lineOf(c), 'stroke-width': 1.3, 'stroke-linejoin': 'round', transform: `translate(${r1(lx)},${r1(ly)}) rotate(${a})` }) + ln(`M0,0L${L * .8},0`, lineOf(c), .9, { opacity: .6, transform: `translate(${r1(lx)},${r1(ly)}) rotate(${a})` });
+      const rose = (fx, fy, c, q) => { let s = ''; for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + .4; s += circ(r1(fx + Math.cos(a) * q * .56), r1(fy + Math.sin(a) * q * .52), r1(q * .5), { fill: k % 2 ? c : shadeOf(c, .05), stroke: lineOf(c), 'stroke-width': 1.3 }); }
+        return s + circ(fx, fy, r1(q * .52), { fill: lighten(c, .12), stroke: lineOf(c), 'stroke-width': 1.2 }) + ln(`M${r1(fx - q * .26)},${r1(fy + q * .04)}Q${r1(fx - q * .1)},${r1(fy - q * .34)} ${r1(fx + q * .2)},${r1(fy - q * .12)}Q${r1(fx + q * .3)},${r1(fy + q * .2)} ${fx},${r1(fy + q * .2)}`, lineOf(c), 1.1, { opacity: .8 }); };
+      const daisy = (fx, fy, q) => { let s = ''; for (let k = 0; k < 9; k++) { const a = k * 40; s += path(`M0,0Q${q * .5},${-q * .34} ${q},0Q${q * .5},${q * .34} 0,0Z`, { fill: '#fffdf6', stroke: '#7d6a78', 'stroke-width': 1, transform: `translate(${r1(fx)},${r1(fy)}) rotate(${a})` }); } return s + circ(fx, fy, r1(q * .33), { fill: '#ffcf4d', stroke: '#a8742a', 'stroke-width': 1.1 }); };
+      const sheet = paint(ctx, smooth([[x - 7, y + 8, 1], [x - 26, T + 14], [x - 39, T - 2, 1], [x - 27, T - 5], [x - 17, T - 12, 1], [x, T - 7], [x + 18, T - 13, 1], [x + 27, T - 5], [x + 40, T - 1, 1], [x + 26, T + 14], [x + 7, y + 8, 1]]), shadeOf(it.c2, .07), { sw: 2.2, pat: it.patUrl });
+      const fold = paint(ctx, smooth([[x - 7, y + 10, 1], [x - 24, T + 18], [x - 34, T + 5, 1], [x - 16, T + 15], [x + 3, T + 20, 1], [x + 18, T + 14], [x + 35, T + 6, 1], [x + 24, T + 18], [x + 7, y + 10, 1]]), it.c2, { sw: 2.2, pat: it.patUrl, extra: ln(`M${x + 3},${T + 20}L${x + 1},${y + 6}M${x - 15},${T + 17}L${x - 5},${y + 4}M${x + 20},${T + 15}L${x + 6},${y + 4}`, lcW, 1.1, { opacity: .4 }) });
+      const tails = flat(`M${x - 3},${y + r - 4}Q${x - 12},${y + r + 8} ${x - 9},${y + r + 22}L${x - 4},${y + r + 17}L${x - 1},${y + r + 21}Q${x - 2},${y + r + 8} ${x},${y + r - 2}Z`, '#ff6f91', lineOf('#ff6f91'), 1.7) + flat(`M${x + 1},${y + r - 3}Q${x + 11},${y + r + 6} ${x + 13},${y + r + 18}L${x + 8},${y + r + 15}L${x + 5},${y + r + 20}Q${x + 3},${y + r + 8} ${x - 1},${y + r - 1}Z`, '#ff6f91', lineOf('#ff6f91'), 1.7);
+      return tails + sheet + leaf(x - 20, T, 208) + leaf(x + 21, T - 1, -26) + leaf(x - 9, T - 14, 250, 14, '#86bf74') + leaf(x + 9, T - 15, -72, 15, '#86bf74')
+        + rose(x - 20, T - 7, it.c1, 13) + rose(x + 20, T - 8, lighten(it.c1, .34), 13) + daisy(x + 1, T - 20, 13) + rose(x, T + 1, darken(it.c1, .1), 14.5) + daisy(x - 18, T + 9, 8.5) + daisy(x + 19, T + 9, 8.5) + fold;
     } },
   { id: 'wand', name: '星星魔法棒', c1: '#ffd166', c2: '#ff8fc8', grip: 'cup', pat: 'none', pc: '#ffffff', tags: ['fantasy', 'cute', 'party'],
-    draw: (env, it, at) => {
-      const { x, y } = at;
-      return ln(`M${x},${y + 14}L${x + 8},${y - 54}`, '#fff', 5) + ln(`M${x},${y + 14}L${x + 8},${y - 54}`, it.c2, 3) + path(starD(x + 9, y - 64, 15, .45), { fill: it.c1, stroke: lineOf(it.c1), 'stroke-width': 2.2, 'stroke-linejoin': 'round' })
-        + ln(`M${x + 8},${y - 52}q-16,8 -20,24M${x + 8},${y - 52}q14,10 12,26`, it.c2, 1.8) + path(starD(x - 14, y - 76, 3.4, .4, 4), { fill: '#fff' }) + path(starD(x + 30, y - 70, 2.6, .4, 4), { fill: '#fff' });
+    draw: (env, it, { x, y }) => {
+      const { ctx, K } = env, r = fistR(K), a = `M${x - 3.4},${y + r + 9}L${x + 7},${y - r - 32}`, sx = x + 9, sy = y - r - 44;
+      const ribbon = d => ln(d, lineOf(it.c2), 4.4) + ln(d, it.c2, 2.2);
+      return ln(a, lineOf('#fff4fa'), 6.6) + ln(a, '#fff4fa', 3.6) + ln(`M${x - 1.6},${y + r + 1}L${x + 6.4},${y - r - 27}`, it.c2, 3.4, { 'stroke-dasharray': '4 5' }) + circ(x - 3.6, y + r + 10, 4, { fill: it.c1, stroke: lineOf(it.c1), 'stroke-width': 1.6 })
+        + ribbon(`M${sx - 2},${sy + 14}Q${sx - 20},${sy + 17} ${sx - 17},${sy + 28}Q${sx - 14},${sy + 34} ${sx - 21},${sy + 38}`) + ribbon(`M${sx - 1},${sy + 14}Q${sx + 14},${sy + 18} ${sx + 12},${sy + 28}Q${sx + 11},${sy + 35} ${sx + 17},${sy + 38}`)
+        + paint(ctx, starD(sx, sy, 17, .5), it.c1, { sw: 2.4, shade: 'rad', extra: ln(`M${sx - 8.5},${sy - 2}L${sx - 3},${sy - 3.6}L${sx - 1},${sy - 9.5}`, '#fff', 2, { opacity: .8 }) }) + path(starD(sx - 24, sy - 8, 4.4, .36, 4), { fill: '#fff' }) + path(starD(sx + 22, sy - 11, 3.4, .36, 4), { fill: '#fff' }) + path(starD(sx + 25, sy + 9, 2.6, .36, 4), { fill: '#fff' });
     } },
   { id: 'briefcase', name: '复古公文包', c1: '#7a4428', pat: 'none', pc: '#ffffff', grip: 'down', tags: ['classic', 'office', 'vintage', 'preppy'],
-    draw: (env, it, at) => {
-      const { x, y } = at;
-      const lc = lineOf(it.c1);
-      return path(`M${x - 9},${y + 6}V${y - 4}Q${x - 9},${y - 9} ${x - 4},${y - 9}H${x + 4}Q${x + 9},${y - 9} ${x + 9},${y - 4}V${y + 6}`, { fill: 'none', stroke: darken(it.c1, .2), 'stroke-width': 4.5 })
-        + paint(env.ctx, `M${x - 34},${y + 6}h68q4,0 4,4v46q0,4 -4,4h-68q-4,0 -4,-4v-46q0,-4 4,-4z`, it.c1, { shade: 'tb' }) + ln(`M${x - 38},${y + 22}H${x + 38}`, lc, 1.6)
-        + path(`M${x - 6},${y + 18}h12v9h-12z`, { fill: '#d8b45a', stroke: '#8a7230', 'stroke-width': 1.2 }) + stitch(`M${x - 34},${y + 10}h68`, lighten(it.c1, .35), 1);
+    draw: (env, it, { x, y }) => {
+      const { ctx, K } = env, t = y + fistR(K) + 4, lc = lineOf(it.c1), brass = '#dcb95c', bl = lineOf(brass);
+      const grip = `M${x - 20},${t + 1}Q${x - 21},${t - 12} ${x - 12},${t - 14}H${x + 12}Q${x + 21},${t - 12} ${x + 20},${t + 1}`;
+      const box = `M${x - 34},${t}H${x + 34}Q${x + 39},${t} ${x + 39},${t + 5}V${t + 47}Q${x + 39},${t + 52} ${x + 34},${t + 52}H${x - 34}Q${x - 39},${t + 52} ${x - 39},${t + 47}V${t + 5}Q${x - 39},${t} ${x - 34},${t}Z`;
+      const corner = (sx, sy, a) => path('M0,0H11Q10,9 0,10Z', { fill: darken(it.c1, .26), transform: `translate(${sx},${sy}) scale(${a})` });
+      const lock = s => flat(`M${x + s * 21 - 4},${t + 12}h8v9q0,2 -2,2h-4q-2,0 -2,-2z`, brass, bl, 1.4) + circ(x + s * 21, t + 18.6, 1.1, { fill: bl });
+      return ln(grip, lc, 7) + ln(grip, darken(it.c1, .12), 3.8) + [-1, 1].map(s => circ(x + s * 20, t + 1, 3.2, { fill: brass, stroke: bl, 'stroke-width': 1.4 })).join('')
+        + paint(ctx, box, it.c1, { sw: 2.6, extra: corner(x - 40, t - 1, '1,1') + corner(x + 40, t - 1, '-1,1') + corner(x - 40, t + 53, '1,-1') + corner(x + 40, t + 53, '-1,-1')
+          + path(`M${x - 40},${t - 1}H${x + 40}V${t + 15}Q${x},${t + 19} ${x - 40},${t + 15}Z`, { fill: shadeOf(it.c1, -.1) }) + ln(`M${x - 40},${t + 15}Q${x},${t + 19} ${x + 40},${t + 15}`, lc, 1.7)
+          + stitch(`M${x - 35},${t + 4}H${x + 35}M${x - 36},${t + 11.6}Q${x},${t + 15.4} ${x + 36},${t + 11.6}M${x - 35},${t + 48}H${x + 35}`, lighten(it.c1, .34), 1) }) + lock(-1) + lock(1);
     } },
   { id: 'books', name: '皮带书本', c1: '#2f4e8a', c2: '#a23b4a', grip: 'down', pat: 'none', pc: '#ffffff', tags: ['preppy', 'vintage', 'classic', 'cute'],
-    draw: (env, it, at) => {
-      const { x, y } = at;
-      const book = (yy, w, c) => flat(`M${x - w},${yy}h${w * 2}v12h${-w * 2}z`, c, lineOf(c), 1.8) + path(`M${x + w - 6},${yy + 2}h4v8h-4z`, { fill: '#f6f0e1' });
-      return ln(`M${x},${y - 4}V${y + 64}`, '#6b3f26', 5) + book(y + 16, 26, it.c1) + book(y + 28, 23, it.c2) + book(y + 40, 27, '#3f6b4a') + ln(`M${x - 8},${y + 4}Q${x},${y - 6} ${x + 8},${y + 4}`, '#6b3f26', 4) + path(`M${x - 5},${y + 50}h10v8h-10z`, { fill: 'none', stroke: '#d8b45a', 'stroke-width': 2 });
+    draw: (env, it, { x, y }) => {
+      const { ctx, K } = env, t = y + fistR(K) + 1, belt = '#7a4a2a';
+      // spines towards us, pages just showing at the right end; the pile is a little untidy
+      const book = (dy, w, h, c, dx) => { const l = x - w + dx, rr = x + w + dx, yy = t + dy;
+        return paint(ctx, `M${l + 2.5},${yy}H${rr}V${yy + h}H${l + 2.5}Q${l},${yy + h} ${l},${yy + h / 2}Q${l},${yy} ${l + 2.5},${yy}Z`, c, { sw: 2.2, shade: 'tb', extra: path(`M${rr - 7},${yy + 2.2}H${rr + 2}V${yy + h - 2.2}H${rr - 7}Z`, { fill: '#f6eedb' }) + ln(`M${rr - 7},${yy + h * .4}H${rr}M${rr - 7},${yy + h * .62}H${rr}`, '#b9a98c', .8) + ln(`M${l + 7},${yy}v${h}M${l + 10},${yy}v${h}`, lighten(c, .42), 1, { opacity: .8 }) + ln(`M${l + 5},${yy + 2.6}H${rr - 10}`, '#fff', 1, { opacity: .22 }) }); };
+      const loop = `M${x - 6},${t + 2}Q${x - 9},${t - 10} ${x},${t - 15}Q${x + 9},${t - 10} ${x + 6},${t + 2}`;
+      return ln(loop, lineOf(belt), 5.4) + ln(loop, belt, 3) + book(0, 27, 12, it.c1, 0) + book(12, 24, 11, it.c2, 1.5) + book(23, 28, 13, '#3f6b4a', -.5)
+        + flat(`M${x - 4},${t - 1}h7.4v39h-7.4z`, belt, lineOf(belt), 1.7) + path(`M${x - 6},${t + 15}h11.4v8h-11.4z`, { fill: 'none', stroke: lineOf('#dcb95c'), 'stroke-width': 3.6 }) + path(`M${x - 6},${t + 15}h11.4v8h-11.4z`, { fill: 'none', stroke: '#dcb95c', 'stroke-width': 1.9 }) + ln(`M${x - .4},${t + 16}v5`, '#dcb95c', 1.5);
     } },
   { id: 'racket', name: '木网球拍', c1: '#c9955a', c2: '#f6f0e1', grip: 'down', pat: 'none', pc: '#ffffff', tags: ['preppy', 'sporty', 'vintage', 'summer'],
-    draw: (env, it, at) => {
-      const { x, y } = at;
-      const hx = x + 10, hy = y + 74;
-      let strings = '';
-      for (let i = -3; i <= 3; i++) strings += `M${hx + i * 5},${hy - 30}V${hy + 30}M${hx - 20},${hy + i * 8}H${hx + 20}`;
-      return ln(`M${x - 1},${y - 10}L${hx},${hy - 34}`, '#7a5032', 6) + g(ln(strings, '#e8e2d2', 1, { opacity: .9 }), { 'clip-path': env.ctx.clip(`M${hx - 22},${hy}a22,34 0 1,0 44,0a22,34 0 1,0 -44,0Z`) })
-        + ell(hx, hy, 22, 34, { fill: 'none', stroke: it.c1, 'stroke-width': 5 }) + ell(hx, hy, 22, 34, { fill: 'none', stroke: lineOf(it.c1), 'stroke-width': 1, opacity: .6 });
+    draw: (env, it, { x, y }) => {
+      const { ctx, K } = env, r = fistR(K), hx = x + 12, hy = y + r + 62, lc = lineOf(it.c1), rx = 23, ry = 32;
+      let str = '';
+      for (let i = -4; i <= 4; i++) str += `M${hx + i * 5},${hy - 34}V${hy + 34}M${hx - 25},${hy + i * 7}H${hx + 25}`;
+      const oval = k => `M${hx - rx - k},${hy}A${rx + k},${ry + k} 0 1 0 ${hx + rx + k},${hy}A${rx + k},${ry + k} 0 1 0 ${hx - rx - k},${hy}Z`;
+      const shaft = `M${x - 3},${y - 8}L${hx - 3.4},${hy - ry - 9}`;
+      return ln(shaft, lc, 9.6, { 'stroke-linecap': 'butt' }) + ln(shaft, '#8a5532', 6, { 'stroke-linecap': 'butt' }) + ln(`M${x + 1.6},${y + r - 6}L${hx - 5},${hy - ry - 11}`, lighten('#8a5532', .3), 1.2, { 'stroke-dasharray': '1.4 3.6' })
+        + path(oval(0), { fill: '#fffaf0', opacity: .28 }) + g(ln(str, lineOf(it.c2), 1.5, { opacity: .3, transform: 'translate(.8,1)' }) + ln(str, it.c2, 1.1), { 'clip-path': ctx.clip(oval(0)) })
+        + path(`M${hx - 3.4},${hy - ry - 10}L${hx - 15},${hy - ry + 8}M${hx - 3.4},${hy - ry - 10}L${hx + 9},${hy - ry + 6}`, { fill: 'none', stroke: lc, 'stroke-width': 6.4, 'stroke-linecap': 'round' }) + path(`M${hx - 3.4},${hy - ry - 10}L${hx - 15},${hy - ry + 8}M${hx - 3.4},${hy - ry - 10}L${hx + 9},${hy - ry + 6}`, { fill: 'none', stroke: it.c1, 'stroke-width': 3, 'stroke-linecap': 'round' })
+        + path(oval(0), { fill: 'none', stroke: lc, 'stroke-width': 7.6 }) + path(oval(0), { fill: 'none', stroke: it.c1, 'stroke-width': 4 }) + path(`M${hx - rx},${hy - 4}A${rx},${ry} 0 0 1 ${hx - 6},${hy - ry + 1}`, { fill: 'none', stroke: lighten(it.c1, .5), 'stroke-width': 1.4, 'stroke-linecap': 'round' })
+        + path(`M${hx + 14},${hy + 25}A${rx},${ry} 0 0 1 ${hx - 14},${hy + 25}`, { fill: 'none', stroke: '#fbf3e2', 'stroke-width': 4 });
     } },
   { id: 'umbrella', name: '绅士长柄伞', c1: '#2a2733', pat: 'none', pc: '#ffffff', grip: 'down', tags: ['classic', 'office', 'vintage', 'elegant'],
-    draw: (env, it, at) => {
-      const { x, y } = at;
-      const lc = lineOf(it.c1);
-      return path(`M${x + 6},${y + 4}C${x + 6},${y - 14} ${x - 14},${y - 14} ${x - 14},${y - 2}`, { fill: 'none', stroke: '#7a4a2a', 'stroke-width': 5, 'stroke-linecap': 'round' })
-        + ln(`M${x + 6},${y + 4}L${x + 8},${y + 30}`, '#b9b2c4', 3) + flat(`M${x + 2},${y + 30}L${x + 14},${y + 30}L${x + 18},${y + 150}L${x + 10},${710 - 10 > y + 150 ? 690 : y + 160}L${x + 2},${y + 150}Z`, it.c1, lc, 2) + ln(`M${x + 10},${y + 34}L${x + 10},${y + 150}`, lc, 1.2, { opacity: .6 });
+    draw: (env, it, { x, y }) => {
+      const { ctx, K } = env, r = fistR(K), lc = lineOf(it.c1), wood = '#8a5532', wl = lineOf(wood), t = y + r + 13, e = 694;
+      // the paw holds the crook: its curled end comes out beside the fist, the shaft below it
+      const crook = `M${x + 5},${t + 2}L${x + 3},${y + 4}C${x + 2},${y - 10} ${x - r - 7},${y - 12} ${x - r - 6},${y + 3}Q${x - r - 5.6},${y + 8} ${x - r - 3},${y + 11}`;
+      const cloth = smooth([[x - 1, t, 1], [x + 11, t, 1], [x + 15.5, t + 26], [x + 15, t + 92], [x + 11.4, e - 26], [x + 9.6, e - 9, 1], [x + 6.8, e - 9, 1], [x + 3.4, e - 26], [x - 2, t + 92], [x - 4, t + 26]]);
+      return ln(crook, wl, 8) + ln(crook, wood, 4.8) + ln(`M${x - r - 7},${y}Q${x - r - 5},${y - 5} ${x - r},${y - 7}`, lighten(wood, .5), 1.3) + ln(`M${x + 8.2},${e - 10}L${x + 8.6},${e}`, wl, 3.4) + ln(`M${x + 8.2},${e - 10}L${x + 8.6},${e - 1}`, '#c9c2d2', 1.6)
+        + paint(ctx, cloth, it.c1, { pat: it.patUrl, sw: 2.4, extra: ln(`M${x + 2},${t}Q${x - .5},${t + 70} ${x + 6},${e - 12}M${x + 8},${t}Q${x + 11},${t + 60} ${x + 9},${e - 14}`, lc, 1.4, { opacity: .8 }) + path(`M${x + .5},${t + 6}Q${x - 2},${t + 60} ${x + 3},${e - 40}Q${x + 1},${t + 60} ${x + 3.4},${t + 6}Z`, { fill: lighten(it.c1, .35), opacity: .55 }) })
+        + flat(`M${x - 4.6},${t + 34}Q${x + 6},${t + 39} ${x + 16},${t + 34}V${t + 39}Q${x + 6},${t + 44} ${x - 4.6},${t + 39}Z`, shadeOf(it.c1, .1), lc, 1.5) + circ(x + 6, t + 40.4, 1.9, { fill: '#dcb95c', stroke: lineOf('#dcb95c'), 'stroke-width': 1 }) + flat(`M${x - .6},${t - 5}H${x + 10.4}V${t + 2}H${x - .6}Z`, '#dcb95c', lineOf('#dcb95c'), 1.5);
     } },
   { id: 'fan', name: '团扇', c1: '#fff6ec', c2: '#ff6f91', grip: 'cup', pat: 'none', pc: '#ffffff', tags: ['chinese', 'elegant', 'summer', 'vintage'],
-    draw: (env, it, at) => {
-      const { x, y } = at;
-      const cx = x + 4, cy = y - 52;
-      let bloss = '';
-      for (const [bx, by, r] of [[cx - 6, cy - 6, 4.4], [cx + 8, cy + 2, 3.6], [cx - 2, cy + 10, 3]]) { for (let k = 0; k < 5; k++) { const a = k * 1.2566; bloss += circ(bx + Math.cos(a) * r * .7, by + Math.sin(a) * r * .7, r * .55, { fill: it.c2 }); } bloss += circ(bx, by, r * .3, { fill: '#ffe066' }); }
-      return ln(`M${x},${y + 14}L${cx},${cy + 26}`, '#8a5a3a', 3.4) + circ(cx, cy, 27, { fill: it.c1, stroke: '#8a5a3a', 'stroke-width': 3 })
-        + ln(`M${cx - 18},${cy + 14}Q${cx - 4},${cy + 4} ${cx + 4},${cy - 10}M${cx - 6},${cy + 6}Q${cx + 4},${cy + 6} ${cx + 12},${cy + 2}`, '#6b4a3a', 1.6) + bloss
-        + ln(`M${x},${y + 16}q-3,10 0,18M${x},${y + 16}q3,10 0,18`, it.c2, 1.6);
+    draw: (env, it, { x, y }) => {
+      const { ctx, K } = env, r = fistR(K), cx = x + 3, cy = y - r - 35, wood = '#8a5a3a', wl = lineOf(wood), q = 27;
+      const face = `M${cx - q},${cy}A${q},${q} 0 1 1 ${cx + q},${cy}A${q},${q} 0 1 1 ${cx - q},${cy}Z`;
+      const bloom = (bx, by, k) => { let s = ''; for (let i = 0; i < 5; i++) { const a = i * 1.2566 - 1.3; s += circ(r1(bx + Math.cos(a) * k * .72), r1(by + Math.sin(a) * k * .72), r1(k * .54), { fill: i % 2 ? it.c2 : lighten(it.c2, .22), stroke: lineOf(it.c2), 'stroke-width': .7 }); } return s + circ(bx, by, r1(k * .3), { fill: '#ffe066' }); };
+      const handle = `M${x - 1},${y + r + 8}L${cx},${cy + q - 2}`;
+      return ln(handle, wl, 6) + ln(handle, wood, 3.2) + ln(`M${x - 1},${y + r + 9}Q${x - 6},${y + r + 18} ${x - 4},${y + r + 30}M${x - 1},${y + r + 9}Q${x + 3},${y + r + 20} ${x},${y + r + 32}M${x - 1},${y + r + 9}Q${x - 1},${y + r + 20} ${x - 2},${y + r + 31}`, it.c2, 1.8) + circ(x - 1, y + r + 10, 3, { fill: it.c2, stroke: lineOf(it.c2), 'stroke-width': 1.3 })
+        + paint(ctx, face, it.c1, { sw: 1, shade: 'rad', extra: ln(`M${cx + 19},${cy + 17}Q${cx + 5},${cy + 13} ${cx - 2},${cy + 1}Q${cx - 6},${cy - 8} ${cx - 14},${cy - 12}M${cx - 1},${cy + 3}Q${cx + 6},${cy - 5} ${cx + 9},${cy - 14}`, '#6b4a3a', 2) + bloom(cx - 9, cy - 8, 6) + bloom(cx + 9, cy - 13, 4.8) + bloom(cx + 4, cy + 9, 5.4) + circ(cx - 15, cy - 13, 2, { fill: it.c2 }) + circ(cx + 14, cy + 13.6, 2, { fill: it.c2 }) + ln(`M${cx},${cy + 27}V${cy + 14}`, wood, 1.4, { opacity: .5 }) })
+        + path(face, { fill: 'none', stroke: wl, 'stroke-width': 5.4 }) + path(face, { fill: 'none', stroke: wood, 'stroke-width': 2.8 });
     } },
   { id: 'lantern', name: '红灯笼', c1: '#e0242f', c2: '#f2c75c', grip: 'down', pat: 'none', pc: '#ffffff', tags: ['chinese', 'party', 'fantasy'],
-    draw: (env, it, at) => {
-      const { x, y } = at;
-      const cy = y + 46;
-      return ln(`M${x},${y}V${cy - 28}`, it.c2, 2) + flat(`M${x - 12},${cy - 30}h24v6h-24z`, it.c2, lineOf(it.c2), 1.4) + ell(x, cy, 28, 24, { fill: it.c1, stroke: lineOf(it.c1), 'stroke-width': 2.2 })
-        + ln(`M${x - 14},${cy - 21}Q${x - 22},${cy} ${x - 14},${cy + 21}M${x},${cy - 24}V${cy + 24}M${x + 14},${cy - 21}Q${x + 22},${cy} ${x + 14},${cy + 21}`, darken(it.c1, .3), 1.4, { opacity: .7 })
-        + flat(`M${x - 12},${cy + 22}h24v6h-24z`, it.c2, lineOf(it.c2), 1.4) + ln(`M${x - 6},${cy + 28}v14M${x},${cy + 28}v16M${x + 6},${cy + 28}v14`, it.c2, 1.6) + ell(x - 10, cy - 8, 5, 9, { fill: '#fff', opacity: .25 });
+    draw: (env, it, { x, y }) => {
+      const { ctx, K } = env, t = y + fistR(K) + 9, cy = t + 30, gl = lineOf(it.c2), lc = lineOf(it.c1);
+      const cap = yy => flat(`M${x - 12},${yy}Q${x},${yy + 2} ${x + 12},${yy}V${yy + 6}Q${x},${yy + 8.4} ${x - 12},${yy + 6}Z`, it.c2, gl, 1.7);
+      const body = `M${x - 11},${cy - 25}C${x - 40},${cy - 20} ${x - 40},${cy + 20} ${x - 11},${cy + 25}Q${x},${cy + 27} ${x + 11},${cy + 25}C${x + 40},${cy + 20} ${x + 40},${cy - 20} ${x + 11},${cy - 25}Q${x},${cy - 23} ${x - 11},${cy - 25}Z`;
+      const glow = ctx.def('lantern', '<radialGradient id="__ID__" cx=".44" cy=".5" r=".55"><stop offset="0" stop-color="#ffd76a" stop-opacity=".75"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>');
+      return ln(`M${x},${y + 4}L${x},${t}`, gl, 3.4) + ln(`M${x},${y + 4}L${x},${t}`, it.c2, 1.7) + paint(ctx, body, it.c1, { sw: 2.4, extra: ell(x - 3, cy, 26, 24, { fill: `url(#${glow})` }) + ln(`M${x - 6},${cy - 26}C${x - 23},${cy - 14} ${x - 23},${cy + 14} ${x - 6},${cy + 26}M${x},${cy - 26}V${cy + 27}M${x + 6},${cy - 26}C${x + 23},${cy - 14} ${x + 23},${cy + 14} ${x + 6},${cy + 26}`, lc, 1.4, { opacity: .5 }) + ell(x - 19, cy - 8, 3, 8, { fill: '#fff', opacity: .32, transform: `rotate(14 ${x - 19} ${cy - 8})` }) })
+        + cap(t - 1) + cap(cy + 23) + ln(`M${x - 6},${cy + 31}v13M${x - 2},${cy + 31}v16M${x + 2},${cy + 31}v16M${x + 6},${cy + 31}v13`, gl, 2.8) + ln(`M${x - 6},${cy + 31}v13M${x - 2},${cy + 31}v16M${x + 2},${cy + 31}v16M${x + 6},${cy + 31}v13`, it.c2, 1.5);
     } },
   { id: 'handbag', name: '小方包', c1: '#ffd1dc', c2: '#ff6f91', grip: 'down', pat: 'none', pc: '#ffffff', tags: ['sweet', 'elegant', 'party', 'cute'],
-    draw: (env, it, at) => {
-      const { x, y } = at;
-      return path(`M${x - 12},${y + 14}Q${x - 12},${y - 8} ${x},${y - 8}Q${x + 12},${y - 8} ${x + 12},${y + 14}`, { fill: 'none', stroke: it.c2, 'stroke-width': 3.4 })
-        + paint(env.ctx, `M${x - 22},${y + 12}h44l-3,34q0,4 -4,4h-30q-4,0 -4,-4z`, it.c1, { pat: it.patUrl, shade: 'tb' }) + bowShape(x, y + 22, 10, 8, it.c2);
+    draw: (env, it, { x, y }) => {
+      const { ctx, K } = env, f = y + fistR(K), t = f + 14, lc = lineOf(it.c1), gold = '#e6c266';
+      const loop = `M${x - 14},${t + 3}Q${x - 13},${f - 2} ${x - 4},${f - 9}H${x + 4}Q${x + 13},${f - 2} ${x + 14},${t + 3}`;
+      return ln(loop, lineOf(it.c2), 6) + ln(loop, it.c2, 3.4)
+        + paint(ctx, `M${x - 21},${t}H${x + 21}Q${x + 24},${t} ${x + 24.4},${t + 4}L${x + 26},${t + 33}Q${x + 26},${t + 38} ${x + 21},${t + 38}H${x - 21}Q${x - 26},${t + 38} ${x - 26},${t + 33}L${x - 24.4},${t + 4}Q${x - 24},${t} ${x - 21},${t}Z`, it.c1, { pat: it.patUrl, sw: 2.4,
+          extra: path(`M${x - 26},${t - 1}H${x + 26}L${x + 24},${t + 13}Q${x},${t + 25} ${x - 24},${t + 13}Z`, shadowFill(.12, { transform: 'translate(.8,2.6)' })) + path(`M${x - 26},${t - 1}H${x + 26}L${x + 24.6},${t + 13}Q${x},${t + 25} ${x - 24.6},${t + 13}Z`, { fill: lighten(it.c1, .22) }) + ln(`M${x - 25},${t + 13}Q${x},${t + 25} ${x + 25},${t + 13}`, lc, 1.6) + stitch(`M${x - 22},${t + 10.6}Q${x},${t + 21} ${x + 22},${t + 10.6}`, it.c2, .9) })
+        + [-1, 1].map(s => circ(x + s * 14, t + 4, 2.4, { fill: gold, stroke: lineOf(gold), 'stroke-width': 1.2 })).join('') + bowShape(x, t + 19, 10, 9, it.c2);
     } },
 );
 
@@ -4751,8 +4868,15 @@ ITEMS.back.push(
       const { K, ctx } = env;
       const w = Math.max(K.ch, K.sh) + 14;
       const body = paint(ctx, `M${CX - w},316Q${CX - w},300 ${CX - w + 16},298H${CX + w - 16}Q${CX + w},300 ${CX + w},316V440Q${CX + w},452 ${CX + w - 12},452H${CX - w + 12}Q${CX - w},452 ${CX - w},440Z`, it.c1, { shade: 'lr' });
-      const strap = s => { const X = d => CX + s * d; return flat(`M${X(K.sh - 22)},302L${X(K.sh - 10)},304L${X(K.ch + 2)},400L${X(K.ch - 8)},402Z`, it.c2, lineOf(it.c2), 1.8) + path(`M${X(K.ch - 6)},356h${s * 12}v8h${-s * 12}z`, { fill: 'none', stroke: '#c9b26a', 'stroke-width': 1.8 }); };
-      return { bgBack: body, accTop: strap(-1) + strap(1) };
+      // over the shoulder, down the front of the chest and round under the arm
+      const strap = s => {
+        const X = d => CX + s * d, t = K.sh - 24, lc = lineOf(it.c2), brass = '#d8bc72';
+        const d = smooth([[X(t), 296, 1], [X(t + 13), 296, 1], [X(t + 14), 326], [X(t + 17), 356], [X(K.ch + 22), 397, 1], [X(K.ch + 22), 413, 1], [X(t + 9), 377], [X(t + 1), 336]]);
+        const y = 352, x = t + 9.6;
+        return paint(ctx, d, it.c2, { shade: s > 0 ? 'lr' : false, sw: 2, noMask: true, extra: stitch(smooth([[X(t + 3), 296], [X(t + 4), 334], [X(t + 12), 374], [X(K.ch + 22), 408]], false), lighten(it.c2, .35), .9) + stitch(smooth([[X(t + 10), 296], [X(t + 11), 328], [X(t + 14), 358], [X(K.ch + 22), 401]], false), lighten(it.c2, .35), .9) })
+          + g(path(`M${X(x) - 8},${y - 5}h16v10h-16z`, { fill: 'none', stroke: lineOf(brass), 'stroke-width': 3.8, 'stroke-linejoin': 'round' }) + path(`M${X(x) - 8},${y - 5}h16v10h-16z`, { fill: 'none', stroke: brass, 'stroke-width': 2, 'stroke-linejoin': 'round' }), { transform: `rotate(${s * -8} ${X(x)} ${y})` });
+      };
+      return { bgBack: body, accTop: onBody(env, strap(-1) + strap(1)) };
     } },
   { id: 'guitar', name: '木吉他', c1: '#d9a05a', c2: '#5a3a28', pat: 'none', pc: '#ffffff', tags: ['vintage', 'casual', 'street', 'party'],
     draw: (env, it) => {
@@ -4760,8 +4884,8 @@ ITEMS.back.push(
       const body = g(flat('M0,-58C24,-58 30,-36 22,-18C40,-6 42,30 24,48C10,62 -10,62 -24,48C-42,30 -40,-6 -22,-18C-30,-36 -24,-58 0,-58Z', it.c1, lineOf(it.c1), 2.4)
         + circ(0, 0, 11, { fill: '#2a1a14' }) + circ(0, 0, 14, { fill: 'none', stroke: lighten(it.c1, .3), 'stroke-width': 1.6 }) + path('M-12,24h24v6h-24z', { fill: it.c2 })
         + flat('M-5,-56L-6,-236L6,-236L5,-56Z', it.c2, lineOf(it.c2), 1.8) + ln('M0,-60V-232', '#e8e0cc', .8, { opacity: .8 }) + flat('M-8,-236h16v-30h-16z', it.c2, lineOf(it.c2), 1.8) + [-262, -252, -242].map(y => circ(-10, y, 2, { fill: '#e8e0cc' }) + circ(10, y, 2, { fill: '#e8e0cc' })).join(''), { transform: `translate(${CX - 80},468) rotate(46)` });
-      const strap = ln(`M${CX - K.sh + 12},306L${CX + K.hi},440`, '#3a2a26', 6) + ln(`M${CX - K.sh + 12},306L${CX + K.hi},440`, '#c9374b', 2);
-      return { bgBack: body, accTop: strap };
+      const sd = `M${CX - K.sh + 12},296Q${CX - 6},${366} ${CX + K.hi + 14},${446}`;
+      return { bgBack: body, accTop: onBody(env, ln(sd, lineOf('#4a332c'), 9) + ln(sd, '#4a332c', 6) + ln(sd, '#c9374b', 2.4) + ln(sd, '#f2c75c', 1, { 'stroke-dasharray': '3 4' })) };
     } },
   { id: 'cape', name: '骑士斗篷', c1: '#8a1f3d', c2: '#f2c75c', pat: 'none', pc: '#ffffff', tags: ['fantasy', 'elegant', 'cool', 'party'],
     draw: (env, it) => {
@@ -4773,9 +4897,16 @@ ITEMS.back.push(
   { id: 'backbow', name: '后腰大蝴蝶结', c1: '#ff8fab', pat: 'none', pc: '#ffffff', tags: ['sweet', 'cute', 'elegant', 'party'],
     draw: (env, it) => {
       const { K } = env;
-      const w = K.hi + 52;
-      const d = smooth([[CX, 420], [CX - w * .6, 386], [CX - w, 396], [CX - w * .95, 446], [CX - w * .55, 444], [CX - 20, 432], [CX - 50, 520, 1], [CX - 30, 512], [CX - 18, 524, 1], [CX, 436], [CX + 18, 524, 1], [CX + 30, 512], [CX + 50, 520, 1], [CX + 20, 432], [CX + w * .55, 444], [CX + w * .95, 446], [CX + w, 396], [CX + w * .6, 386]]);
-      return { bgBack: paint(env.ctx, d, it.c1, { shade: 'rad' }) };
+      const { ctx } = env, w = Math.max(K.hi, K.ch) + 82, h = K.hi, lc = lineOf(it.c1);
+      const one = s => {
+        const X = d => CX + s * d;
+        const loop = smooth([[X(8), 420, 1], [X(h + 16), 376], [X(w * .8), 346], [X(w - 4), 352], [X(w + 1), 388], [X(w - 9), 432], [X(w * .74), 446], [X(h + 12), 436], [X(8), 430, 1]]);
+        const tail = smooth([[X(12), 430, 1], [X(h + 10), 470], [X(h + 34), 520], [X(h + 44), 566, 1], [X(h + 25), 556], [X(h + 10), 574, 1], [X(h - 2), 520], [X(4), 440, 1]]);
+        const inside = smooth([[X(w * .8), 356, 1], [X(w - 7), 362], [X(w - 5), 390], [X(w - 13), 424], [X(w * .76), 436, 1], [X(w * .83), 396]]);
+        return paint(ctx, tail, it.c1, { shade: false, extra: path(tail, shadowFill(.1)) + ln(`M${X(14)},440Q${X(h + 2)},490 ${X(h + 24)},552`, lc, 1.4, { opacity: .45 }) })
+          + paint(ctx, loop, it.c1, { pat: it.patUrl, shade: 'rad', extra: path(inside, { fill: shadeOf(it.c1, .2) }) + ln(`M${X(w * .8)},355Q${X(w * .85)},396 ${X(w * .76)},437`, lc, 1.8) + ln(`M${X(14)},422Q${X(h + 26)},398 ${X(w * .72)},384M${X(14)},427Q${X(h + 24)},418 ${X(w * .66)},414`, lc, 1.4, { opacity: .5 }) });
+      };
+      return { bgBack: one(-1) + one(1) };
     } },
 );
 
@@ -5212,26 +5343,26 @@ const WARE_BOX = {
   'top:cricket': [95,230,210,245], 'top:turtle': [96,230,208,241], 'top:hoodie': [94,230,212,253], 'top:sailor': [110,230,180,235], 'top:blouse': [109,230,182,241], 'top:cami': [142,230,116,231],
   'top:raglan': [97,230,206,241], 'top:aloha': [106,230,188,239], 'top:breton': [96,230,208,239], 'top:fisherman': [94,230,212,247], 'top:sweat': [94,230,212,249], 'outer:blazer': [95,230,210,237],
   'outer:tweed': [94,230,212,261], 'outer:varsity': [93,230,214,245], 'outer:chore': [93,230,214,273], 'outer:denimjk': [93,230,214,241], 'outer:a2': [93,230,214,243], 'outer:trench': [93,230,214,379],
-  'outer:cardigan': [94,230,212,252], 'outer:vest': [142,230,116,241], 'outer:waistcoat': [142,230,116,247], 'outer:duffle': [92,230,216,327], 'outer:tang': [93,230,214,257], 'outer:puffer': [90,230,220,255],
-  'outer:capelet': [112,230,175,172], 'outer:waxed': [93,230,214,271], 'outer:harrington': [94,230,212,241], 'outer:peacoat': [93,230,214,305], 'outer:coach': [93,230,214,258], 'dress:ballgown': [57,230,286,474],
+  'outer:cardigan': [94,230,212,251], 'outer:vest': [142,230,116,241], 'outer:waistcoat': [142,230,116,247], 'outer:duffle': [92,230,216,327], 'outer:tang': [93,230,214,257], 'outer:puffer': [90,230,220,255],
+  'outer:capelet': [98,230,204,175], 'outer:waxed': [93,230,214,271], 'outer:harrington': [94,230,212,241], 'outer:peacoat': [93,230,214,305], 'outer:coach': [93,230,214,254], 'dress:ballgown': [57,230,286,474],
   'dress:lolita': [95,230,210,352], 'dress:slip': [124,230,151,462], 'dress:pinafore': [119,230,162,326], 'dress:qipao': [117,230,166,372], 'dress:magical': [87,230,226,314], 'dress:boiler': [95,230,210,427],
   'dress:shirtdress': [100,230,199,344], 'dress:teadress': [110,230,180,382], 'dress:sundress': [115,230,170,326], 'dress:sweaterdress': [95,230,210,336], 'dress:sailordress': [110,230,180,325], 'bottom:pleated': [119,360,162,179],
   'bottom:aline': [119,360,162,220], 'bottom:tutu': [95,360,210,174], 'bottom:denimshorts': [138,360,124,153], 'bottom:chinos': [139,360,122,273], 'bottom:jeans': [139,360,122,277], 'bottom:overalls': [142,230,116,427],
   'bottom:trousers': [146,360,108,317], 'bottom:cord': [142,360,116,309], 'bottom:bermuda': [142,360,116,201], 'bottom:wide': [123,360,153,319], 'bottom:cargo': [143,360,114,305], 'bottom:denimskirt': [131,360,138,170],
   'bottom:maxipleat': [105,360,190,298], 'bottom:cargoshorts': [140,360,120,193], 'bottom:shortalls': [139,230,122,290], 'shoes:maryjane': [139,660,122,54], 'shoes:canvas': [139,626,122,88], 'shoes:loafer': [139,656,122,58],
-  'shoes:mocboot': [139,621,122,93], 'shoes:brogue': [139,659,122,55], 'shoes:chelsea': [139,609,122,105], 'shoes:heels': [141,668,118,47], 'shoes:sneaker': [138,654,123,60], 'shoes:ballet': [139,596,122,118],
+  'shoes:mocboot': [139,621,122,93], 'shoes:brogue': [139,659,122,55], 'shoes:chelsea': [139,609,122,105], 'shoes:heels': [142,666,116,53], 'shoes:sneaker': [138,654,123,60], 'shoes:ballet': [139,596,122,118],
   'shoes:embroidered': [139,661,122,53], 'shoes:boat': [139,657,122,57], 'socks:ankle': [140,635,120,81], 'socks:crew': [140,611,120,105], 'socks:argyle': [140,605,120,111], 'socks:tube': [140,561,120,155],
   'socks:knee': [140,561,120,155], 'socks:thigh': [140,507,120,209], 'socks:tights': [140,435,120,281], 'socks:loose': [140,599,120,117], 'hat:beret': [101,83,204,98], 'hat:cap': [116,101,169,83],
   'hat:newsboy': [114,93,172,89], 'hat:railroad': [120,92,160,87], 'hat:beanie': [102,91,196,100], 'hat:fedora': [90,96,220,76], 'hat:boater': [96,109,208,60], 'hat:sunhat': [72,103,260,78],
   'hat:witch': [85,39,230,135], 'hat:bandana': [116,112,187,75], 'hat:crown': [146,73,108,63], 'hat:flowercrown': [114,114,174,58], 'hat:bigbow': [180,92,110,82], 'hat:halo': [143,69,114,37],
   'hat:horns': [148,84,104,61], 'hat:hairpin': [220,113,67,80], 'hat:tophat': [188,65,94,78], 'glasses:round': [99,190,202,62], 'glasses:horn': [101,197,198,51], 'glasses:browline': [101,198,198,48],
   'glasses:aviator': [103,199,194,47], 'glasses:sunnies': [101,198,198,46], 'glasses:heart': [101,201,198,43], 'glasses:star': [101,187,198,62], 'glasses:monocle': [217,193,56,131], 'neck:ribbon': [170,291,60,58],
-  'neck:tie': [183,293,34,127], 'neck:bowtie': [175,290,50,30], 'neck:scarf': [160,279,80,152], 'neck:pearls': [171,290,58,38], 'neck:bell': [176,287,48,36], 'neck:neckerchief': [168,287,71,66],
-  'neck:pendant': [176,291,48,58], 'acc:suspenders': [151,301,98,126], 'acc:belt': [150,404,100,23], 'acc:watch': [99,426,35,20], 'acc:crossbody': [121,300,127,188], 'acc:pins': [209,341,36,47],
-  'held:icecream': [198,305,31,90], 'held:boba': [196,316,36,79], 'held:coffee': [197,322,34,71], 'held:camera': [173,340,55,42], 'held:balloon': [282,93,70,371], 'held:bouquet': [167,378,66,96],
-  'held:wand': [195,290,53,101], 'held:briefcase': [243,448,83,77], 'held:books': [254,453,61,77], 'held:racket': [268,446,53,128], 'held:umbrella': [266,446,40,247], 'held:fan': [188,290,61,119],
-  'held:lantern': [253,458,63,96], 'held:handbag': [259,450,51,65], 'back:angel': [46,205,308,193], 'back:devil': [25,229,350,145], 'back:fairy': [29,210,342,217], 'back:rucksack': [124,294,152,162],
-  'back:guitar': [65,274,255,248], 'back:cape': [88,286,224,394], 'back:backbow': [96,381,207,146], 'face:freckles': [129,247,142,19], 'face:bandaid': [246,250,32,24], 'face:starsticker': [121,246,29,25],
+  'neck:tie': [183,293,34,127], 'neck:bowtie': [175,290,50,30], 'neck:scarf': [160,279,80,152], 'neck:pearls': [171,290,58,38], 'neck:bell': [176,287,48,36], 'neck:neckerchief': [165,280,70,77],
+  'neck:pendant': [176,291,48,58], 'acc:suspenders': [151,301,98,126], 'acc:belt': [150,404,100,23], 'acc:watch': [99,426,35,20], 'acc:crossbody': [121,290,131,198], 'acc:pins': [209,341,36,47],
+  'held:icecream': [191,307,36,117], 'held:boba': [189,318,40,107], 'held:coffee': [189,315,40,109], 'held:camera': [136,361,70,45], 'held:balloon': [280,93,72,396], 'held:bouquet': [158,365,85,125],
+  'held:wand': [188,305,59,122], 'held:briefcase': [242,466,85,75], 'held:books': [253,463,62,61], 'held:racket': [268,450,57,132], 'held:umbrella': [252,448,52,250], 'held:fan': [180,302,64,143],
+  'held:lantern': [248,462,73,109], 'held:handbag': [255,468,59,69], 'back:angel': [46,205,308,193], 'back:devil': [25,229,350,145], 'back:fairy': [29,210,342,217], 'back:rucksack': [124,293,152,163],
+  'back:guitar': [65,274,255,248], 'back:cape': [88,286,224,394], 'back:backbow': [67,341,266,237], 'face:freckles': [129,247,142,19], 'face:bandaid': [246,250,32,24], 'face:starsticker': [121,246,29,25],
   'face:heartsticker': [253,255,18,16], 'face:mustache': [157,245,86,22], 'face:mole': [260,249,8,8], 'face:glitter': [114,183,172,43],
 };
 

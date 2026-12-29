@@ -1,13 +1,15 @@
 // 捧手 / 捧花 ('front' arms): the upper arm must hang down the side of the body like a hanging arm, and the arm may only
 // come in front of the clothes from the elbow down. If the upper arm lies across the side of the body, the place where
 // it switches from behind the clothes to in front of them shows as a stray cut line under the sleeve (the bug).
+// The same goes for an arm holding something up ('cup'): its elbow clears the body, and past the crook there is a straight
+// stretch of forearm edge to carry the line on to the side of the body (crossCut in render.js).
 // usage: node test/front_arms.js [dist/core.js]
 const fs = require('fs'), vm = require('vm');
 const file = process.argv[2] || __dirname + '/../dist/core.js';
 const sb = { module: {}, console };
 vm.createContext(sb);
-vm.runInContext(fs.readFileSync(file, 'utf8') + '\n;this.T = { buildGeom, frontSplit, torsoHalfAt, armShape, ITEM_INDEX, BODIES, CX };', sb);
-const { buildGeom, frontSplit, torsoHalfAt, armShape, ITEM_INDEX, BODIES, CX } = sb.T;
+vm.runInContext(fs.readFileSync(file, 'utf8') + '\n;this.T = { buildGeom, visibleSleeves, itemOf, torsoHalfAt, armShape, ITEM_INDEX, BODIES, CX };', sb);
+const { buildGeom, visibleSleeves, itemOf, torsoHalfAt, armShape, ITEM_INDEX, BODIES, CX } = sb.T;
 // the paw outline as a polygon (the points of its path), and the gap between two of them (0 when they overlap)
 const poly = d => { const v = d.match(/-?\d+(\.\d+)?/g).map(Number), out = []; for (let i = 0; i + 1 < v.length; i += 2) out.push([v[i], v[i + 1]]); return out; };
 const inside = (P, [x, y]) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
@@ -40,6 +42,14 @@ function clothesAtElbow(w) {
   }
   return { body, sleeve };
 }
+// 3. the upper edge of the forearm (of the outermost sleeve that reaches it, else the fur) runs straight on from the crook
+function edge(arm, K, w, tag) {
+  const vis = visibleSleeves(arm, K, ['top', 'dress', 'outer'].map(s => w[s] && itemOf(s, w[s])).filter(it => it && it.def.sleeve)).filter(Boolean);
+  const top = vis.filter(v => v.P.len > K.L1 + 6).pop(), A = armShape(arm, K), I = top ? top.G.I : arm.side > 0 ? A.L : A.R;
+  let j = I.length - 1; while (j > 0) { const dx = I[j].x - I[j - 1].x, dy = I[j].y - I[j - 1].y; if ((dx * arm.dir.x + dy * arm.dir.y) / Math.hypot(dx, dy) < .94) break; j--; }
+  const l = Math.hypot(I[I.length - 1].x - I[j].x, I[I.length - 1].y - I[j].y);
+  if (l < (top && top.P.len < K.L1 + 20 ? 1 : 6.5)) fail(tag, `only ${l.toFixed(1)} of forearm edge past the crook (${arm.cfg})`);
+}
 let fails = 0, checks = 0;
 const fail = (tag, msg) => { fails++; if (fails <= 12) console.log('FAIL', tag, msg); };
 for (const body of Object.keys(BODIES)) for (const [oid, wear] of Object.entries(outfits)) for (const held of [null, 'bouquet']) {
@@ -56,14 +66,21 @@ for (const body of Object.keys(BODIES)) for (const [oid, wear] of Object.entries
     if (inner < need - .01) fail(tag, `elbow overlaps the body: inner edge ${inner.toFixed(1)} < ${need.toFixed(1)}`);
     // 2. the upper arm hangs down (does not swing in towards the middle)
     if (side * (E.x - S.x) < -.01) fail(tag, 'upper arm swings inwards');
-    // 3. the front pass starts at the elbow, not under the armpit
-    const s = frontSplit(arm, K);
-    if (s < L1 - 4) fail(tag, `front pass starts ${(L1 - s).toFixed(0)} above the elbow`);
+    edge(arm, K, w, tag);
   }
   // 4. the paws meet in front (touch or overlap); a round body in a thick coat may rest them apart on its tummy
   checks++;
   const gap = pawGap(armShape(K.armL, K).pawFill, armShape(K.armR, K).pawFill);
   if (gap > (body === 'chub' && wear.outer ? 40 : 3)) fail(tag, `paws ${gap.toFixed(1)} apart`);
+}
+for (const body of Object.keys(BODIES)) for (const [oid, wear] of Object.entries(outfits)) {
+  const w = Object.assign({ held: { id: 'coffee' } }, wear), K = buildGeom({ species: 'fox', body, pose: 'stand', wear: w }), arm = K.armR, tag = [body, oid, 'coffee'].join('/'), cl = clothesAtElbow(w);
+  checks++;
+  if (arm.cfg !== 'cup') { fail(tag, 'arm is ' + arm.cfg); continue; }
+  const need = CX + torsoHalfAt(K, arm.E.y - 14) + cl.body;
+  if (arm.E.x - (K.arm - .9) < need) fail(tag, `elbow over the body: ${(arm.E.x - K.arm + .9).toFixed(1)} < ${need.toFixed(1)}`);
+  if (arm.E.y - arm.S.y < 45) fail(tag, 'upper arm does not hang');
+  edge(arm, K, w, tag);
 }
 console.log(`${checks} arms and hand pairs checked, ${fails} problems`);
 process.exitCode = fails ? 1 : 0;

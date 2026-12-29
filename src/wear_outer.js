@@ -135,7 +135,8 @@ ITEMS.outer.push(
       const lc = lineOf(it.c1);
       const R = jacketPanel(K, { hem: 604, closeAt: 330, overlap: 18, vEnd: 300, ease: 8, flare: 18 });
       const body = panelsCast(env, R) + paint(ctx, smooth(mirAll(R)), it.c1, { shade: 'lr' }) + paint(ctx, smooth(R), it.c1, { shade: 'lr' });
-      const belt = flat(`M${CX - K.wa - 12},412H${CX + K.wa + 12}V424H${CX - K.wa - 12}Z`, it.c1, lc, 2.2) + path(`M${CX - 30},409h14v18h-14z`, { fill: 'none', stroke: '#6a5a3a', 'stroke-width': 2.4 }) + ln(`M${CX - 24},424q-4,24 4,40`, it.c1, 8) + ln(`M${CX - 24},424q-4,24 4,40`, lc, 1.2, { opacity: .5 });
+      const bw = Math.max(K.wa, K.ch - 6) + 9.6;
+      const belt = flat(`M${CX - bw},412H${CX + bw}V424H${CX - bw}Z`, it.c1, lc, 2.2) + path(`M${CX - 30},409h14v18h-14z`, { fill: 'none', stroke: '#6a5a3a', 'stroke-width': 2.4 }) + ln(`M${CX - 24},424q-4,24 4,40`, it.c1, 8) + ln(`M${CX - 24},424q-4,24 4,40`, lc, 1.2, { opacity: .5 });
       const btn = buttons([CX - 2, CX + 22], [348, 376, 400], '#4a3a2a', 3);
       const flap = flat(`M${CX + K.neck + 8},300L${CX + K.sh + 2},316L${CX + K.sh},350L${CX + K.neck + 14},338Z`, it.c1, lc, 1.8);
       return body + flap + lapels(K, it.c1, { roll: 330, notch: 318, w: 40 }) + btn + belt + ln(`M${CX - 18},430L${CX - 16},600`, lc, 1.4, { opacity: .5 });
@@ -146,10 +147,12 @@ ITEMS.outer.push(
       const { K } = env;
       const lc = lineOf(it.c1);
       const rib = ln(`M${CX - 150},467H${CX + 150}`, shadeOf(it.c1, .1), 14) + ln(Array.from({ length: 60 }, (_, i) => `M${CX - 150 + i * 5},461v12`).join(''), lc, .9, { opacity: .35 });
-      const body = jacket(env, it, { hem: 476, gapHem: 6, gapMid: 4, vEnd: 372, ease: 5.5, extraR: rib, extraL: rib });
-      const edge = ln(`M${CX - K.neck - 5},294L${CX - 4},372L${CX - 6},476M${CX + K.neck + 5},294L${CX + 4},372L${CX + 6},476`, shadeOf(it.c1, .1), 7);
-      return body + edge + ln(`M${CX - K.neck - 5},294L${CX - 4},372L${CX - 6},476M${CX + K.neck + 5},294L${CX + 4},372L${CX + 6},476`, lc, 1, { opacity: .5 }) + buttons([CX + 5], [388, 414, 440, 464], '#f2e6c8', 2.6)
-        + pocket(CX - K.hi + 4, 432, 24, 22, it.c1);
+      const body = jacket(env, it, { hem: 476, gapHem: -4, gapMid: -3, vEnd: 372, ease: 5.5, extraR: rib, extraL: rib });
+      // the ribbed button band runs round the neck and down the front, the wearer's left over the right
+      const c = shadeOf(it.c1, .1), band = s => { const X = d => CX + s * d; return smooth([[X(K.neck + 2), 293, 1], [X(K.neck + 9.5), 295, 1], [X(4.6), 374], [X(5), 476, 1], [X(-4.6), 476, 1], [X(-4.6), 370]]); };
+      const ribs = s => { let d = ''; for (let y = 382; y < 474; y += 5) d += `M${CX - 4},${y}H${CX + 4}`; for (let t = .06; t < 1; t += .066) { const y = lerp(296, 372, t), x = lerp(K.neck + 5.5, .5, t); d += `M${r1(CX + s * (x - 3.2))},${r1(y - 1.2)}L${r1(CX + s * (x + 3.4))},${r1(y + 1.4)}`; } return ln(d, lc, .9, { opacity: .35 }); };
+      return body + flat(band(-1), c, lc, 2) + ribs(-1) + flat(band(1), c, lc, 2) + ribs(1) + buttons([CX], [388, 412, 436, 460], '#f2e6c8', 2.7)
+        + pocket(CX - K.hi + 4, 432, 24, 22, it.c1) + pocket(CX + K.hi - 28, 432, 24, 22, it.c1);
     } },
   { id: 'vest', name: '菱格毛衣背心', c1: '#efe6d2', pat: 'argyle', pc: '#355690', tags: ['preppy', 'classic', 'vintage', 'office'],
     draw: (env, it) => {
@@ -208,11 +211,12 @@ ITEMS.outer.push(
   { id: 'capelet', coversArms: true, name: '魔法披肩', c1: '#6f52c9', c2: '#ffd166', pat: 'star', pc: '#ffe9a8', tags: ['fantasy', 'elegant', 'winter', 'party'],
     draw: (env, it) => {
       const { K, ctx } = env;
-      const w = K.sh + 26;
-      const R = [[CX, 300], [CX + K.neck + 6, 292], [CX + K.sh, 310], [CX + w - 6, 350], [CX + w, 394, 1], [CX + w * .5, 398], [CX + 8, 392, 1], [CX, 380]];
+      const w = Math.max(K.sh + 41, K.ch + 34);
+      const R = [[CX, 300], [CX + K.neck + 6, 292], [CX + K.sh - 4, 303], [CX + K.sh + 14, 320], [CX + w - 9, 354], [CX + w, 393, 1], [CX + w * .55, 401], [CX + 8, 393, 1], [CX, 380]];
       const lc = lineOf(it.c1);
       return paint(ctx, S(R), it.c1, { pat: it.patUrl, shade: 'tb' })
-        + ln(`M${CX - w + 2},392Q${CX - w * .5},400 ${CX - 8},390M${CX + w - 2},392Q${CX + w * .5},400 ${CX + 8},390`, it.c2, 2.4)
+        + ln(`M${CX - w + 3},390Q${CX - w * .55},401 ${CX - 9},390M${CX + w - 3},390Q${CX + w * .55},401 ${CX + 9},390`, it.c2, 2.4)
+        + ln(`M${CX - K.sh + 10},322Q${CX - K.sh - 4},352 ${CX - K.sh - 10},384M${CX + K.sh - 10},322Q${CX + K.sh + 4},352 ${CX + K.sh + 10},384M${CX - 20},340Q${CX - 24},364 ${CX - 25},388M${CX + 22},336Q${CX + 26},362 ${CX + 27},388`, lc, 1.4, { opacity: .4 })
         + circ(CX, 304, 7, { fill: it.c2, stroke: lineOf(it.c2), 'stroke-width': 2 }) + path(starD(CX, 304, 4.5, .45), { fill: '#fff' });
     } },
   { id: 'waxed', name: '油蜡猎装夹克', c1: '#4f5a3c', c2: '#6b4a2e', pat: 'none', pc: '#ffffff', tags: ['workwear', 'vintage', 'classic', 'autumn'],
@@ -276,7 +280,7 @@ ITEMS.outer.push(
       // drawcord hem with toggles, a small print on the chest
       const hw = Math.max(K.hi, K.wa) + 8;
       const cord = ln(`M${CX - hw + 4},466H${CX + hw - 4}`, lighten(it.c1, .25), 1.2, { opacity: .7 })
-        + ln(`M${CX - 30},468l-3,14M${CX + 30},468l3,14`, '#e8e8ee', 1.8) + circ(CX - 33, 483, 2.6, { fill: '#e8e8ee', stroke: lineOf('#e8e8ee'), 'stroke-width': 1 }) + circ(CX + 33, 483, 2.6, { fill: '#e8e8ee', stroke: lineOf('#e8e8ee'), 'stroke-width': 1 });
+        + [-1, 1].map(s => { const x = CX + s * (hw - 13), c = lighten(it.c1, .3); return ln(`M${x},467q${s * -2},7 ${s * 1},13M${x},467q${s * 5},6 ${s * 5},12`, lc, 3.4) + ln(`M${x},467q${s * -2},7 ${s * 1},13M${x},467q${s * 5},6 ${s * 5},12`, c, 1.6) + flat(`M${x - 3},464h6v5h-6z`, '#c9ccd6', lineOf('#c9ccd6'), 1.2); }).join('');
       const print = circ(CX - K.ch + 14, 352, 7, { fill: 'none', stroke: '#e8e8ee', 'stroke-width': 2 }) + path(starD(CX - K.ch + 14, 352, 3.6, .45), { fill: '#e8e8ee' });
       return body + snaps + cord + print + flatCollar(K, it.c1, { w: 26, depth: 322 });
     } },

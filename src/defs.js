@@ -41,6 +41,7 @@ const use = (sid, o = {}) => `<use href="#${sid}" ${attrs(o)}/>`;
 let PAINT_MASK = null;
 function paint(ctx, d, fill, o = {}) {
   const sid = ctx.shape(d);
+  if (ctx.painted) ctx.painted.push([sid, d]);
   const lc = o.line || lineOf(fill);
   const sw = o.sw ?? 2.8;
   let s = use(sid, { fill });
@@ -117,17 +118,35 @@ const shadowFill = (depth, o = {}) => Object.assign({ fill: SHADOW_TINT, opacity
 /* side shadow that follows a piece's own outline (light from the upper left): the shape minus itself nudged
    up-left leaves a strip along its right and lower edges; narrow pieces get a narrower strip */
 function rimShade(ctx, d, depth = .15, o = {}) {
-  const xs = (d.match(/-?\d+(\.\d+)?/g) || []).map(Number).filter((v, i) => i % 2 === 0);
-  const w = xs.length ? Math.max(...xs) - Math.min(...xs) : 40;
+  const w = pathWidth(d);
   const dx = clamp(w * .16, 2, o.dx ?? 9), dy = o.dy ?? r1(Math.min(3, dx * .3));
-  // an absolute path is shifted by hand: the shape and its shifted copy filled even-odd, clipped to the shape, is the
-  // strip (a clip is much cheaper to draw than a mask); a path with relative commands falls back to a mask
-  if (!/[a-df-z]/.test(d.replace(/e-?\d/g, ''))) {
-    let i = 0;
-    const moved = d.replace(/-?\d+(\.\d+)?/g, v => r1(+v + (i++ % 2 ? -dy : -dx)));
-    return path(d + moved, shadowFill(depth, { 'fill-rule': 'evenodd', 'clip-path': o.clip || ctx.clip(d) }));
+  // the shape and its shifted copy filled even-odd, clipped to the shape, is the strip (much cheaper to draw than a mask)
+  return path(d + shiftPath(d, -dx, -dy), shadowFill(depth, { 'fill-rule': 'evenodd', 'clip-path': o.clip || ctx.clip(d) }));
+}
+/* how wide a path is, near enough: absolute x coordinates, relative ones added up */
+function pathWidth(d) {
+  let x = 0, lo = Infinity, hi = -Infinity;
+  const see = v => { if (v < lo) lo = v; if (v > hi) hi = v; };
+  for (const m of d.matchAll(/([a-zA-Z])([^a-zA-Z]*)/g)) {
+    const c = m[1], C = c.toUpperCase(), rel = c !== C, v = (m[2].match(/-?\d*\.?\d+/g) || []).map(Number);
+    const n = { M: 2, L: 2, T: 2, C: 6, Q: 4, S: 4, H: 1, A: 7 }[C];
+    if (!n) continue;
+    for (let i = 0; i + n <= v.length; i += n) {
+      const x0 = x, ends = C === 'H' ? [0] : C === 'A' ? [5] : Array.from({ length: n / 2 }, (_, k) => k * 2);
+      for (const k of ends) see(rel ? x0 + v[i + k] : v[i + k]);
+      x = (rel ? x0 : 0) + v[i + ends[ends.length - 1]];
+    }
   }
-  return path(d, shadowFill(depth, Object.assign({ mask: shiftMask(ctx, d, -dx, -dy) }, o.clip ? { 'clip-path': o.clip } : {})));
+  return lo < hi ? hi - lo : 40;
+}
+/* move a path: absolute coordinates shift, relative ones stay as they are */
+function shiftPath(d, dx, dy) {
+  return d.replace(/([a-zA-Z])([^a-zA-Z]*)/g, (m, c, nums) => {
+    if (c === c.toLowerCase() || c === 'Z') return m;
+    let i = 0;
+    const move = c === 'H' ? () => dx : c === 'V' ? () => dy : c === 'A' ? k => (k % 7 === 5 ? dx : k % 7 === 6 ? dy : 0) : k => (k % 2 ? dy : dx);
+    return c + nums.replace(/-?\d*\.?\d+/g, v => { const k = i++, s = move(k); return s ? r1(+v + s) : v; });
+  });
 }
 /* the shadow a shape casts on whatever it lies on: the shape nudged down-right, multiplied in under it, kept inside
    clip (the fabric known to be underneath, so it never falls on the background) */
